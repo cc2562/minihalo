@@ -1,0 +1,220 @@
+/* MiniHalo Mobile Stripping CSS for Halo 2.28.x Console Editor
+ * Only active when <html class="minihalo-stripped"> is present,
+ * so the user can toggle between native shell & original web console live.
+ *
+ * IMPORTANT: Never hide teleported modals / popovers / dialogs / menus
+ * (e.g. Halo AttachmentSelectorModal used by plugin-diaspora-blocks InfoCardView).
+ */
+
+html.minihalo-stripped,
+html.minihalo-stripped body {
+  background: #ffffff !important;
+  overflow-x: hidden !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  height: 100% !important;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Remove bottom spacing Halo mobile console reserves for its hidden bottom tab bar */
+html.minihalo-stripped #app,
+html.minihalo-stripped .layout-wrapper,
+html.minihalo-stripped .layout-content,
+html.minihalo-stripped .content-wrapper,
+html.minihalo-stripped main {
+  margin-bottom: 0 !important;
+  padding-bottom: 0 !important;
+  min-height: 100vh !important;
+}
+
+/* Visually hide Console outer navigation chrome while keeping layout hooks mounted */
+html.minihalo-stripped .layout-sidebar,
+html.minihalo-stripped aside.sidebar,
+html.minihalo-stripped nav.sidebar,
+html.minihalo-stripped .console-sidebar,
+html.minihalo-stripped .page-header,
+html.minihalo-stripped header.page-header,
+html.minihalo-stripped .header-wrapper,
+html.minihalo-stripped .editor-header,
+html.minihalo-stripped .minihalo-hidden-chrome {
+  position: fixed !important;
+  top: -9999px !important;
+  left: -9999px !important;
+  width: 1px !important;
+  height: 1px !important;
+  overflow: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* Visually hide Halo default editor's own top toolbar (keep DOM interactive for L3 proxy) */
+html.minihalo-stripped .editor-toolbar,
+html.minihalo-stripped .halo-rich-text-editor > .border-b,
+html.minihalo-stripped .minihalo-hidden-toolbar {
+  position: fixed !important;
+  top: -9999px !important;
+  left: -9999px !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  z-index: -1 !important;
+}
+
+/* Hide Halo editor status footer */
+html.minihalo-stripped .editor-footer,
+html.minihalo-stripped .minihalo-hidden-footer {
+  display: none !important;
+}
+
+/* Expand main console shell & editor canvas to full viewport width */
+html.minihalo-stripped .layout-content,
+html.minihalo-stripped main,
+html.minihalo-stripped .content-wrapper,
+html.minihalo-stripped .editor-wrapper,
+html.minihalo-stripped .editor-container,
+html.minihalo-stripped .halo-rich-text-editor {
+  margin: 0 !important;
+  padding: 0 !important;
+  max-width: 100vw !important;
+  width: 100% !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background: #ffffff !important;
+}
+
+/* Remove side TOC / settings panels inside stripped mode (still toggleable via original mode) */
+html.minihalo-stripped .editor-sidebar,
+html.minihalo-stripped .editor-toc {
+  display: none !important;
+}
+
+/* Mobile-friendly canvas padding & typography for ProseMirror */
+html.minihalo-stripped .ProseMirror {
+  padding: 16px 16px 140px 16px !important;
+  min-height: 75vh !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+  font-size: 16px !important;
+  line-height: 1.75 !important;
+  word-wrap: break-word !important;
+  overflow-wrap: anywhere !important;
+  outline: none !important;
+}
+
+/* Keep post title input clean & readable if present inside editor shell */
+html.minihalo-stripped input.editor-title,
+html.minihalo-stripped textarea.editor-title,
+html.minihalo-stripped input[placeholder*="标题"],
+html.minihalo-stripped textarea[placeholder*="标题"] {
+  font-size: 22px !important;
+  font-weight: 700 !important;
+  line-height: 1.35 !important;
+  padding: 16px 16px 8px 16px !important;
+  border: none !important;
+  box-shadow: none !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+/* Prevent horizontal overflow for images, code blocks, tables, embeds */
+html.minihalo-stripped .ProseMirror img,
+html.minihalo-stripped .ProseMirror video,
+html.minihalo-stripped .ProseMirror iframe {
+  max-width: 100% !important;
+  height: auto !important;
+}
+
+html.minihalo-stripped .ProseMirror pre,
+html.minihalo-stripped .ProseMirror table {
+  max-width: 100% !important;
+  overflow-x: auto !important;
+  display: block !important;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Responsive polish for plugin-diaspora-blocks NodeViews on phone screens */
+html.minihalo-stripped .dp-co-editor,
+html.minihalo-stripped .dp-ic-editor,
+html.minihalo-stripped .dp-pw-editor,
+html.minihalo-stripped .dp-sg-editor {
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+html.minihalo-stripped .dp-ic-row,
+html.minihalo-stripped .dp-ic-avatar-row {
+  flex-direction: column !important;
+  align-items: stretch !important;
+}
+
+/* Keep modals/dialogs/popovers centered, crisp and scrollable on mobile.
+ * IMPORTANT: Never shrink outer backdrop/centering wrappers (.modal-wrapper / [role="dialog"])
+ * to max-width: 96vw, which shifts Halo's VModal to the left edge.
+ */
+html.minihalo-stripped .modal-wrapper,
+html.minihalo-stripped [role="dialog"] {
+  z-index: 99999 !important;
+  box-sizing: border-box !important;
+}
+
+html.minihalo-stripped .modal-wrapper {
+  left: 0 !important;
+  right: 0 !important;
+  width: 100vw !important;
+  max-width: 100vw !important;
+}
+
+html.minihalo-stripped .modal-wrapper .modal-content {
+  width: calc(100vw - 16px) !important;
+  max-width: calc(100vw - 16px) !important;
+  max-height: 92vh !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+  box-sizing: border-box !important;
+}
+
+html.minihalo-stripped .modal-wrapper .modal-body {
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch;
+}
+
+html.minihalo-stripped .modal-wrapper .modal-footer {
+  flex-shrink: 0 !important;
+  background: #ffffff !important;
+}
+
+html.minihalo-stripped .v-popper__popper {
+  max-width: 94vw !important;
+  z-index: 99999 !important;
+}
+
+/* Halo Console mobile bottom tab bar fallback selectors */
+html.minihalo-stripped .minihalo-hidden-bottom-nav,
+html.minihalo-stripped nav.fixed.bottom-0 {
+  display: none !important;
+  height: 0 !important;
+  min-height: 0 !important;
+}
+
+/* Reset Halo's Tailwind bottom padding reserved for mobile bottom tab bar */
+html.minihalo-stripped .pb-12,
+html.minihalo-stripped .pb-14,
+html.minihalo-stripped .pb-16 {
+  padding-bottom: 0 !important;
+}
+
+/* Keep comfortable inner breathing room below the last line inside the editor itself */
+html.minihalo-stripped .ProseMirror {
+  padding-bottom: 72px !important;
+}
+
+/* Improve scrollbar cleanliness */
+html.minihalo-stripped ::-webkit-scrollbar {
+  width: 3px;
+  height: 3px;
+}
+
+html.minihalo-stripped ::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.16);
+  border-radius: 3px;
+}

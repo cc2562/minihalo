@@ -1,0 +1,260 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:in_app_webview_flutter/flutter_inappwebview.dart';
+
+import '../models/editor_bridge_models.dart';
+
+class EditorBridgeController extends ChangeNotifier {
+  InAppWebViewController? _webViewController;
+
+  bool isReady = false;
+  bool isStripped = true;
+  double loadProgress = 0;
+  String? currentUrl;
+  String? lastError;
+
+  EditorCapabilities capabilities = const EditorCapabilities();
+  EditorActiveState activeState = const EditorActiveState();
+  final List<BridgeLogEntry> logs = [];
+
+  static const int _maxLogs = 120;
+
+  void attach(InAppWebViewController controller) {
+    _webViewController = controller;
+    controller.addJavaScriptHandler(
+      handlerName: 'haloBridge',
+      callback: (args) {
+        if (args.isEmpty) return;
+        final raw = args.first;
+        if (raw is Map) {
+          _handleMessage(Map<String, dynamic>.from(raw));
+        }
+      },
+    );
+  }
+
+  void updateProgress(int progress) {
+    loadProgress = progress / 100.0;
+    notifyListeners();
+  }
+
+  void updateCurrentUrl(String? url) {
+    currentUrl = url;
+    notifyListeners();
+  }
+
+  void recordError(String message) {
+    lastError = message;
+    _appendLog('error', message);
+    notifyListeners();
+  }
+
+  void clearError() {
+    lastError = null;
+    notifyListeners();
+  }
+
+  void _handleMessage(Map<String, dynamic> message) {
+    final type = message['type']?.toString() ?? '';
+    final rawData = message['data'];
+    final data = rawData is Map
+        ? Map<String, dynamic>.from(rawData)
+        : const <String, dynamic>{};
+
+    switch (type) {
+      case 'ready':
+        isReady = true;
+        lastError = null;
+        capabilities = EditorCapabilities.fromJson(data);
+        _appendLog(
+          'info',
+          'Bridge 就绪: ${capabilities.layer.badgeLabel} | '
+              '节点=${capabilities.schemaNodes.length} | '
+              '自定义/插件节点=${capabilities.customNodes.length}',
+        );
+        notifyListeners();
+        break;
+      case 'stateChanged':
+        activeState = EditorActiveState.fromJson(
+          data,
+          previousLatencyMs: activeState.lastCommandLatencyMs,
+          previousCommandName: activeState.lastCommandName,
+          previousCommandLayer: activeState.lastCommandLayer,
+        );
+        notifyListeners();
+        break;
+      case 'status':
+        isReady = data['ready'] == true;
+        notifyListeners();
+        break;
+      case 'log':
+        _appendLog(
+          data['level']?.toString() ?? 'info',
+          data['message']?.toString() ?? '',
+        );
+        notifyListeners();
+        break;
+      default:
+        break;
+    }
+  }
+
+  void _appendLog(String level, String message) {
+    logs.insert(
+      0,
+      BridgeLogEntry(
+        timestamp: DateTime.now(),
+        level: level,
+        message: message,
+      ),
+    );
+    if (logs.length > _maxLogs) {
+      logs.removeRange(_maxLogs, logs.length);
+    }
+  }
+
+  Future<Map<String, dynamic>?> exec(
+    String command, [
+    Map<String, dynamic>? payload,
+  ]) async {
+    final controller = _webViewController;
+    if (controller == null) return null;
+    final encodedPayload = jsonEncode(payload ?? const <String, dynamic>{});
+    final encodedCmd = jsonEncode(command);
+    try {
+      final result = await controller.evaluateJavascript(
+        source:
+            'window.haloEditorBridge && window.haloEditorBridge.exec($encodedCmd, $encodedPayload);',
+      );
+      if (result is Map) {
+        return Map<String, dynamic>.from(result);
+      }
+      return null;
+    } catch (e) {
+      _appendLog('error', '执行命令 $command 失败: $e');
+      notifyListeners();
+      return null;
+    }
+  }
+
+  Future<void> toggleHeading(int level) => exec('heading', {'level': level});
+  Future<void> toggleBlockquote() => exec('blockquote');
+  Future<void> toggleBold() => exec('bold');
+  Future<void> toggleItalic() => exec('italic');
+  Future<void> toggleStrike() => exec('strike');
+  Future<void> toggleUnderline() => exec('underline');
+  Future<void> toggleCode() => exec('code');
+  Future<void> toggleBulletList() => exec('bulletList');
+  Future<void> toggleOrderedList() => exec('orderedList');
+  Future<void> toggleTaskList() => exec('taskList');
+  Future<void> toggleCodeBlock() => exec('codeBlock');
+  Future<void> insertHorizontalRule() => exec('horizontalRule');
+  Future<void> undo() => exec('undo');
+  Future<void> redo() => exec('redo');
+  Future<void> focus() => exec('focus');
+  Future<void> blur() => exec('blur');
+  Future<void> triggerHaloNativeSave() => exec('triggerSave');
+  Future<Map<String, dynamic>?> openPostSettings() => exec('openSettings');
+
+  Future<void> insertPluginNode(String nodeName) =>
+      exec('insertNode', {'nodeName': nodeName});
+
+  Future<void> triggerDomItem(String itemId) =>
+      exec('triggerDomItem', {'id': itemId});
+
+  Future<void> toggleStrippedMode() async {
+    isStripped = !isStripped;
+    notifyListeners();
+    final controller = _webViewController;
+    if (controller == null) return;
+    await controller.evaluateJavascript(
+      source:
+          'window.haloEditorBridge && window.haloEditorBridge.setStripped($isStripped);',
+    );
+  }
+
+  Future<void> reprobe() async {
+    final controller = _webViewController;
+    if (controller == null) return;
+    _appendLog('info', '手动触发重新探测…');
+    notifyListeners();
+    await controller.evaluateJavascript(
+      source:
+          'window.haloEditorBridge && window.haloEditorBridge.probe();',
+    );
+  }
+
+  Future<void> markClean() async {
+    final controller = _webViewController;
+    if (controller == null) return;
+    await controller.evaluateJavascript(
+      source:
+          'window.haloEditorBridge && window.haloEditorBridge.markClean();',
+    );
+  }
+
+  Future<String?> getSnapshotHtml() async {
+    final controller = _webViewController;
+    if (controller == null) return null;
+    try {
+      final res = await controller.evaluateJavascript(
+        source:
+            'window.haloEditorBridge ? window.haloEditorBridge.getSnapshot() : null;',
+      );
+      if (res is Map) {
+        return res['html']?.toString();
+      }
+      return null;
+    } catch (e) {
+      _appendLog('error', '读取正文快照失败: $e');
+      notifyListeners();
+      return null;
+    }
+  }
+
+  String buildDiagnosticReportJson({
+    required String siteUrl,
+    required String authMode,
+    required String postName,
+    String? cookieSummary,
+  }) {
+    final map = {
+      'timestamp': DateTime.now().toIso8601String(),
+      'siteUrl': siteUrl,
+      'authMode': authMode,
+      'postName': postName,
+      'currentUrl': currentUrl,
+      'cookieSummary': cookieSummary,
+      'bridgeReady': isReady,
+      'strippedMode': isStripped,
+      'capabilities': {
+        'layer': capabilities.layer.badgeLabel,
+        'hasTiptap': capabilities.hasTiptap,
+        'hasProseMirrorView': capabilities.hasProseMirrorView,
+        'hasToolbarDom': capabilities.hasToolbarDom,
+        'hasToolboxDom': capabilities.hasToolboxDom,
+        'schemaNodes': capabilities.schemaNodes,
+        'customNodes': capabilities.customNodes,
+        'schemaMarks': capabilities.schemaMarks,
+        'toolbarItemCount': capabilities.toolbarItems.length,
+        'probeNotes': capabilities.probeNotes,
+      },
+      'activeState': {
+        'headingLevel': activeState.headingLevel,
+        'activeNodeName': activeState.activeNodeName,
+        'lastCommandName': activeState.lastCommandName,
+        'lastCommandLayer': activeState.lastCommandLayer,
+        'lastCommandLatencyMs': activeState.lastCommandLatencyMs,
+      },
+      'recentLogs': logs
+          .take(25)
+          .map(
+            (e) =>
+                '[${e.timestamp.toIso8601String()}][${e.level}] ${e.message}',
+          )
+          .toList(),
+    };
+    return const JsonEncoder.withIndent('  ').convert(map);
+  }
+}
