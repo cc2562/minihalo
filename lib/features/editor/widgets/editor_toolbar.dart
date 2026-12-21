@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../controllers/editor_bridge_controller.dart';
@@ -33,14 +34,18 @@ class NativeEditorToolbar extends StatelessWidget {
         return Material(
           color: colors.surfaceContainerHigh,
           elevation: 6,
-          child: Container(
-            decoration: BoxDecoration(
-              border: Border(
-                top: BorderSide(color: colors.outlineVariant, width: 0.5),
-              ),
-            ),
-            padding: const EdgeInsets.fromLTRB(6, 5, 4, 5),
-            child: Row(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _ContextualBubbleBar(controller: controller),
+              Container(
+                decoration: BoxDecoration(
+                  border: Border(
+                    top: BorderSide(color: colors.outlineVariant, width: 0.5),
+                  ),
+                ),
+                padding: const EdgeInsets.fromLTRB(6, 5, 4, 5),
+                child: Row(
               children: [
                 Expanded(
                   child: SingleChildScrollView(
@@ -72,6 +77,15 @@ class NativeEditorToolbar extends StatelessWidget {
                           active: state.blockquote,
                           enabled: enabled,
                           onTap: controller.toggleBlockquote,
+                        ),
+                        _ToolbarButton(
+                          icon: Icons.image_outlined,
+                          label: '插入/上传图片',
+                          enabled: enabled,
+                          onTap: () => _execWithFeedback(
+                            context,
+                            controller.insertImage(),
+                          ),
                         ),
                         _ToolbarButton(
                           icon: Icons.data_object_rounded,
@@ -245,6 +259,8 @@ class NativeEditorToolbar extends StatelessWidget {
               ],
             ),
           ),
+            ],
+          ),
         );
       },
     );
@@ -275,8 +291,14 @@ class NativeEditorToolbar extends StatelessWidget {
     }
   }
 
+  void _dismissKeyboard() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    controller.blur();
+  }
+
   void _showHeadingSheet(BuildContext context) {
     HapticFeedback.selectionClick();
+    _dismissKeyboard();
     final current = controller.activeState.headingLevel;
     showModalBottomSheet<void>(
       context: context,
@@ -330,6 +352,7 @@ class NativeEditorToolbar extends StatelessWidget {
 
   void _showAlignSheet(BuildContext context) {
     HapticFeedback.selectionClick();
+    _dismissKeyboard();
     final current = controller.activeState.textAlign;
     showModalBottomSheet<void>(
       context: context,
@@ -383,6 +406,7 @@ class NativeEditorToolbar extends StatelessWidget {
 
   void _showBlocksSheet(BuildContext context) {
     HapticFeedback.selectionClick();
+    _dismissKeyboard();
     final capabilities = controller.capabilities;
     final items = capabilities.toolbarItems;
     final pluginItems = items
@@ -532,6 +556,160 @@ class NativeEditorToolbar extends StatelessWidget {
     } else {
       controller.triggerDomItem(item.id);
     }
+  }
+}
+
+class _ContextualBubbleBar extends StatelessWidget {
+  const _ContextualBubbleBar({required this.controller});
+
+  final EditorBridgeController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final actions = controller.bubbleActions;
+    final colors = Theme.of(context).colorScheme;
+    final visible = controller.isStripped && actions.isNotEmpty;
+
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.bottomCenter,
+      child: !visible
+          ? const SizedBox.shrink()
+          : Container(
+              width: double.infinity,
+              decoration: BoxDecoration(
+                color: colors.surfaceContainerHighest,
+                border: Border(
+                  top: BorderSide(color: colors.outlineVariant, width: 0.5),
+                ),
+              ),
+              padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
+              child: Row(
+                children: [
+                  if (controller.bubbleMenuContext.isNotEmpty) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colors.secondaryContainer,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        controller.bubbleMenuContext,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: colors.onSecondaryContainer,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  Expanded(
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      physics: const BouncingScrollPhysics(),
+                      child: Row(
+                        children: [
+                          for (final action in actions)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: _BubbleChip(
+                                action: action,
+                                onTap: () {
+                                  HapticFeedback.selectionClick();
+                                  controller.triggerBubbleAction(action.id);
+                                },
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+    );
+  }
+}
+
+class _BubbleChip extends StatelessWidget {
+  const _BubbleChip({required this.action, required this.onTap});
+
+  final BubbleMenuAction action;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final bg = action.danger
+        ? colors.errorContainer.withValues(alpha: 0.72)
+        : action.active
+        ? colors.primaryContainer
+        : colors.surface;
+    final fg = action.danger
+        ? colors.onErrorContainer
+        : action.active
+        ? colors.onPrimaryContainer
+        : colors.onSurface;
+    final borderColor = action.danger
+        ? colors.error.withValues(alpha: 0.35)
+        : action.active
+        ? colors.primary
+        : colors.outlineVariant;
+    final hasSvg = action.iconSvg.isNotEmpty;
+
+    return Tooltip(
+      message: action.tooltip.isNotEmpty ? action.tooltip : action.label,
+      child: Material(
+        color: bg,
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(10),
+          child: Container(
+            height: 34,
+            constraints: BoxConstraints(minWidth: hasSvg ? 36 : 0),
+            padding: EdgeInsets.symmetric(horizontal: hasSvg ? 8 : 10),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: borderColor, width: 0.7),
+            ),
+            child: hasSvg
+                ? SvgPicture.string(
+                    action.iconSvg,
+                    width: 18,
+                    height: 18,
+                    colorFilter: ColorFilter.mode(fg, BlendMode.srcIn),
+                    placeholderBuilder: (_) => Text(
+                      action.label,
+                      style: TextStyle(fontSize: 11, color: fg),
+                    ),
+                    errorBuilder: (_, _, _) => Text(
+                      action.label,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                        color: fg,
+                      ),
+                    ),
+                  )
+                : Text(
+                    action.label,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: fg,
+                    ),
+                  ),
+          ),
+        ),
+      ),
+    );
   }
 }
 

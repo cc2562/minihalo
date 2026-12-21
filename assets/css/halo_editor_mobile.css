@@ -99,6 +99,18 @@ html.minihalo-stripped .ProseMirror {
   word-wrap: break-word !important;
   overflow-wrap: anywhere !important;
   outline: none !important;
+  -webkit-user-select: text !important;
+  user-select: text !important;
+  -webkit-touch-callout: default !important;
+  touch-action: manipulation !important;
+}
+
+/* Disable desktop hover drag handle on mobile touch screens so left-edge text selection isn't intercepted */
+html.minihalo-stripped .drag-handle,
+html.minihalo-stripped [data-drag-handle],
+html.minihalo-stripped .tiptap-drag-handle {
+  display: none !important;
+  pointer-events: none !important;
 }
 
 /* Keep post title input clean & readable if present inside editor shell */
@@ -317,11 +329,96 @@ html.minihalo-stripped:is([data-theme="dark"], .minihalo-dark) .ProseMirror td {
 html.minihalo-stripped:is([data-theme="dark"], .minihalo-dark) .ProseMirror :is(
   .dp-ic-editor,
   .dp-pw-editor,
-  .dp-sg-editor
+  .dp-sg-editor,
+  .dp-co-editor
 ) {
   background-color: var(--minihalo-surface) !important;
   color: var(--minihalo-text) !important;
   border-color: var(--minihalo-outline) !important;
+}
+
+html.minihalo-stripped:is([data-theme="dark"], .minihalo-dark) .ProseMirror .dp-co-editor :is(
+  .dp-co-head,
+  .dp-co-controls
+) {
+  background-color: rgba(255, 255, 255, 0.04) !important;
+  color: var(--minihalo-text) !important;
+  border-color: var(--minihalo-outline) !important;
+}
+
+html.minihalo-stripped:is([data-theme="dark"], .minihalo-dark) .ProseMirror .dp-co-editor .dp-co-btn {
+  background-color: var(--minihalo-code-surface) !important;
+  color: var(--minihalo-text) !important;
+  border-color: var(--minihalo-outline) !important;
+}
+
+html.minihalo-stripped:is([data-theme="dark"], .minihalo-dark) .ProseMirror .dp-co-editor .dp-co-btn.is-danger {
+  color: #ffb4ab !important;
+  border-color: rgba(255, 180, 171, 0.35) !important;
+}
+
+/* Teleported dropdowns, popovers, heading/type selector cards & Tippy menus in dark mode */
+html.minihalo-stripped:is([data-theme="dark"], .minihalo-dark) :is(
+  .v-popper__inner,
+  .v-popper__popper .v-popper__inner,
+  [data-tippy-root] .tippy-box,
+  [data-floating-ui-portal] > div,
+  [role="menu"],
+  [role="listbox"]
+) {
+  background-color: #23252b !important;
+  color: var(--minihalo-text) !important;
+  border-color: var(--minihalo-outline) !important;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45) !important;
+}
+
+html.minihalo-stripped:is([data-theme="dark"], .minihalo-dark) :is(
+  .v-popper__popper,
+  [data-tippy-root],
+  [data-floating-ui-portal],
+  [role="menu"],
+  [role="listbox"]
+) :is(.bg-white, .bg-gray-50, .bg-gray-100, .bg-slate-50, .bg-zinc-50, .bg-neutral-50) {
+  background-color: #2b2e36 !important;
+  color: var(--minihalo-text) !important;
+  border-color: var(--minihalo-outline) !important;
+}
+
+html.minihalo-stripped:is([data-theme="dark"], .minihalo-dark) :is(
+  .v-popper__popper,
+  [data-tippy-root],
+  [data-floating-ui-portal],
+  [role="menu"],
+  [role="listbox"]
+) :is(button, a, li, [role="menuitem"], [role="option"]) {
+  color: var(--minihalo-text) !important;
+}
+
+html.minihalo-stripped:is([data-theme="dark"], .minihalo-dark) :is(
+  .v-popper__popper,
+  [data-tippy-root],
+  [data-floating-ui-portal],
+  [role="menu"],
+  [role="listbox"]
+) :is(svg, i, span) {
+  color: inherit !important;
+}
+
+html.minihalo-stripped:is([data-theme="dark"], .minihalo-dark) :is(
+  .v-popper__popper,
+  [data-tippy-root],
+  [data-floating-ui-portal],
+  [role="menu"],
+  [role="listbox"]
+) :is(.text-black, .text-gray-900, .text-gray-800, .text-gray-700, .text-gray-600, .text-slate-900, .text-neutral-900) {
+  color: var(--minihalo-text) !important;
+}
+
+html.minihalo-stripped:is([data-theme="dark"], .minihalo-dark) :is(
+  .v-popper__arrow-inner,
+  .v-popper__arrow-outer
+) {
+  border-color: #23252b !important;
 }
 
 html.minihalo-stripped:is([data-theme="dark"], .minihalo-dark) .ProseMirror :is(
@@ -367,6 +464,38 @@ html.minihalo-stripped:is([data-theme="dark"], .minihalo-dark) textarea[placehol
   background: var(--minihalo-canvas) !important;
   color: var(--minihalo-text) !important;
   caret-color: #a8c7fa !important;
+  border-color: transparent !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+html.minihalo-stripped:is([data-theme="dark"], .minihalo-dark) :is(
+  input.editor-title,
+  textarea.editor-title,
+  input[placeholder*="标题"],
+  textarea[placeholder*="标题"]
+):focus,
+html.minihalo-stripped:is([data-theme="dark"], .minihalo-dark) :is(
+  input.editor-title,
+  textarea.editor-title,
+  input[placeholder*="标题"],
+  textarea[placeholder*="标题"]
+):focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+  border-color: var(--minihalo-outline) !important;
+}
+
+/* Visually hide Tiptap/Halo floating BubbleMenu when docked to the native Flutter
+ * contextual bar (Plan B). Keeping it mounted preserves all click handlers and
+ * Vue component state so third-party plugin BubbleMenus continue to work cleanly. */
+html.minihalo-stripped .minihalo-docked-bubble {
+  position: fixed !important;
+  top: -9999px !important;
+  left: -9999px !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  z-index: -1 !important;
 }
 
 html.minihalo-stripped:is([data-theme="dark"], .minihalo-dark) input::placeholder,

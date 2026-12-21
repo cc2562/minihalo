@@ -4,11 +4,22 @@
 
 格式基于 [Keep a Changelog 1.1.0（中文版）](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 
-## [Unreleased]
+## [0.2.0] - 2026-12-21
+
+### 新增
+
+- **方案 B 上下文操作条（Contextual Bar）**：将 Halo Tiptap 悬浮 BubbleMenu “收编”至 Flutter 原生底部工具栏正上方，避免与 Android 系统文本选择菜单（剪切/复制/粘贴/全选/问问 Gemini）重叠冲突，同时完整保留第三方插件区块的 BubbleMenu 操作。
+- **上下文操作条 1:1 矢量图标渲染**：引入 `flutter_svg: ^2.6.0`，直接从 Halo 原版 BubbleMenu 按钮提取 `<svg>`（支持 `<use href="#id">` 雪碧图内联、属性清理与深浅色自动着色），无 SVG 的按钮自动回退文字标签。
+- **底部工具栏新增“图片”按钮**：置于首屏可见区域（紧邻“引用”），通过多级回退插入 Halo 原生 `image` 交互区块（含“上传 / 附件库 / 输入链接”）。
+- **文章标题双向同步**：JS Bridge 监听 Halo 编辑器标题输入框变化并上报 `postTitle`，Flutter 编辑器 AppBar 标题随输入实时更新。
 
 ### 修复
 
 - 修复深色模式下 Halo 编辑画布、标题和插件区块仍显示浅色背景的问题：同步 Halo 2.28 的 `html[data-theme]` 外观标记，并补充主编辑容器、标题层级与第三方区块的深色兜底样式。
+- 修复深色模式下 Halo 标题类型下拉菜单等 Teleport 浮层（`.v-popper__inner`、`[data-tippy-root]`、`[role="menu"]`/`[role="listbox"]`）及 `dpCallout`（`.dp-co-editor`）仍显示白色背景的问题。
+- 移除标题输入框在深色模式下的过亮白色矩形焦点描边，改为柔和暗色边框。
+- 修复点击原生工具栏“标题层级”“对齐方式”“区块”弹出 BottomSheet 前软键盘不自动收起的问题。
+- 优化安卓 WebView 选词体验：移动端隐藏桌面端拖拽手柄（`.drag-handle`），强化 `.ProseMirror` 的 `user-select: text`，并为 `selectionchange` 触发的 BubbleMenu 扫描增加防抖。
 
 ## [0.1.0] - 2026-12-21
 

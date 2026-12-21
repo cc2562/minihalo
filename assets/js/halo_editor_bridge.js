@@ -64,6 +64,9 @@
     pmEl: null,
     layer: 'none',
     domButtons: new Map(),
+    bubbleButtons: new Map(),
+    bubbleScanTimer: null,
+    lastBubbleSig: '',
     toolboxItems: [],
     lastCommandName: '',
     lastCommandLayer: '',
@@ -74,6 +77,7 @@
     probeNotes: [],
     observer: null,
     attachedPmEl: null,
+    attachedTitleEl: null,
     lastSelectionText: '',
   };
 
@@ -138,16 +142,22 @@
   function unmarkDynamicConsoleChrome() {
     document
       .querySelectorAll(
-        '.minihalo-hidden-chrome, .minihalo-hidden-toolbar, .minihalo-hidden-footer, .minihalo-hidden-bottom-nav'
+        '.minihalo-hidden-chrome, .minihalo-hidden-toolbar, .minihalo-hidden-footer, .minihalo-hidden-bottom-nav, .minihalo-docked-bubble'
       )
       .forEach(function (el) {
         el.classList.remove(
           'minihalo-hidden-chrome',
           'minihalo-hidden-toolbar',
           'minihalo-hidden-footer',
-          'minihalo-hidden-bottom-nav'
+          'minihalo-hidden-bottom-nav',
+          'minihalo-docked-bubble'
         );
       });
+    state.bubbleButtons.clear();
+    if (state.lastBubbleSig !== '::') {
+      state.lastBubbleSig = '::';
+      postToFlutter('bubbleMenu', { context: '', actions: [] });
+    }
   }
 
   function isInsideOverlay(el) {
@@ -642,7 +652,35 @@
     return true;
   }
 
+  function findTitleInput() {
+    var selectors = [
+      'input.editor-title',
+      'textarea.editor-title',
+      'input[placeholder*="标题"]',
+      'textarea[placeholder*="标题"]',
+      'input[aria-label*="标题"]',
+      'textarea[aria-label*="标题"]',
+    ];
+    for (var i = 0; i < selectors.length; i++) {
+      var el = document.querySelector(selectors[i]);
+      if (el) return el;
+    }
+    return null;
+  }
+
+  function attachTitleListener() {
+    var titleEl = findTitleInput();
+    if (!titleEl || titleEl === state.attachedTitleEl) return;
+    state.attachedTitleEl = titleEl;
+    var onTitleInput = function () {
+      markDirtyFromUserInput();
+    };
+    titleEl.addEventListener('input', onTitleInput);
+    titleEl.addEventListener('change', onTitleInput);
+  }
+
   function attachListeners(pmEl) {
+    attachTitleListener();
     if (state.attachedPmEl === pmEl) return;
     state.attachedPmEl = pmEl;
 
@@ -683,6 +721,7 @@
       textAlign: 'left',
       selectionText: '',
       activeNodeName: '',
+      postTitle: '',
       canUndo: false,
       canRedo: false,
       selectionLength: 0,
@@ -693,6 +732,11 @@
       lastCommandName: state.lastCommandName,
       lastCommandLayer: state.lastCommandLayer,
     };
+
+    var titleInput = findTitleInput();
+    if (titleInput && typeof titleInput.value === 'string') {
+      result.postTitle = titleInput.value;
+    }
 
     var pmEl = state.pmEl || document.querySelector('.ProseMirror');
     result.hasFocus = !!(
@@ -1163,6 +1207,291 @@
     } catch (e) {}
   }
 
+  var TOOLBAR_DUPLICATE_PATTERNS = [
+    /^(加粗|粗体|bold)$/i,
+    /^(斜体|italic)$/i,
+    /^(下划线|underline)$/i,
+    /^(删除线|strike|strikethrough)$/i,
+    /^(高亮|highlight)$/i,
+    /^(行内代码|代码|code)$/i,
+    /^(引用|blockquote|quote)$/i,
+    /^(代码块|code\s*block)$/i,
+    /^(无序列表|bullet\s*list)$/i,
+    /^(有序列表|ordered\s*list)$/i,
+    /^(任务列表|task\s*list)$/i,
+    /^(撤销|undo)$/i,
+    /^(重做|恢复|redo)$/i,
+    /^(清除格式|clear\s*format)/i,
+    /^(上标|superscript)$/i,
+    /^(下标|subscript)$/i,
+    /^(文本类型|正文|paragraph)$/i,
+  ];
+
+  function cleanBubbleLabel(raw) {
+    return String(raw || '')
+      .replace(/\s+/g, ' ')
+      .replace(/[,，]\s*(Ctrl|Cmd|Alt|Shift)\+.*$/i, '')
+      .replace(/\s*\((Ctrl|Cmd|Alt|Shift)\+[^)]*\)\s*$/i, '')
+      .trim();
+  }
+
+  function extractButtonSvg(btn) {
+    try {
+      var svg = btn && btn.querySelector ? btn.querySelector('svg') : null;
+      if (!svg) return '';
+      var clone = svg.cloneNode(true);
+
+      // Inline <use href="#id"> references from SVG sprite sheets when present
+      var uses = clone.querySelectorAll('use');
+      for (var u = 0; u < uses.length; u++) {
+        var useEl = uses[u];
+        var href =
+          useEl.getAttribute('href') || useEl.getAttribute('xlink:href') || '';
+        if (href && href.charAt(0) === '#') {
+          var sym = document.getElementById(href.slice(1));
+          if (sym) {
+            if (!clone.getAttribute('viewBox') && sym.getAttribute('viewBox')) {
+              clone.setAttribute('viewBox', sym.getAttribute('viewBox'));
+            }
+            var frag = document.createDocumentFragment();
+            for (var c = 0; c < sym.childNodes.length; c++) {
+              frag.appendChild(sym.childNodes[c].cloneNode(true));
+            }
+            if (useEl.parentNode) {
+              useEl.parentNode.replaceChild(frag, useEl);
+            }
+          }
+        }
+      }
+
+      if (!clone.getAttribute('xmlns')) {
+        clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      }
+      if (!clone.getAttribute('viewBox')) {
+        var w = parseFloat(svg.getAttribute('width') || '');
+        var h = parseFloat(svg.getAttribute('height') || '');
+        if (w > 0 && h > 0) {
+          clone.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+        } else {
+          clone.setAttribute('viewBox', '0 0 24 24');
+        }
+      }
+
+      // Let Flutter control final size & tint cleanly
+      clone.removeAttribute('width');
+      clone.removeAttribute('height');
+      clone.removeAttribute('class');
+      clone.removeAttribute('style');
+      Array.prototype.slice.call(clone.attributes).forEach(function (attr) {
+        if (
+          attr.name.indexOf('data-') === 0 ||
+          attr.name.indexOf('aria-') === 0 ||
+          attr.name.indexOf('on') === 0
+        ) {
+          clone.removeAttribute(attr.name);
+        }
+      });
+
+      // Strip non-visual / unsafe descendants
+      clone.querySelectorAll('title, desc, script').forEach(function (el) {
+        if (el.parentNode) el.parentNode.removeChild(el);
+      });
+
+      var markup = clone.outerHTML || '';
+      if (!markup || markup.length > 8192) return '';
+      return markup.replace(/currentColor/gi, '#000000');
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function inferBubbleIconLabel(btn, idx) {
+    return '操作' + (idx + 1);
+  }
+
+  function isDuplicateToolbarLabel(label) {
+    for (var i = 0; i < TOOLBAR_DUPLICATE_PATTERNS.length; i++) {
+      if (TOOLBAR_DUPLICATE_PATTERNS[i].test(label)) return true;
+    }
+    return false;
+  }
+
+  function isLikelyHaloBubbleMenu(root, pmEl) {
+    if (!root || root === document.body || root === document.documentElement) return false;
+    if (pmEl && (pmEl.contains(root) || root.contains(pmEl))) return false;
+    if (root.closest('[role="dialog"], .modal-wrapper, .modal-content')) return false;
+
+    // Exclude slash command menus & vertical list popovers
+    var classStr = (root.className && typeof root.className === 'string' ? root.className : '').toLowerCase();
+    if (/command|slash|dropdown|autocomplete|mention/.test(classStr)) return false;
+    if (root.querySelector('[class*="command-menu"], [class*="command-item"], [class*="slash"]')) return false;
+
+    // Never hide a popup while it hosts an active text input/select (e.g. inline link URL input)
+    if (root.querySelector('input, textarea, select')) return false;
+
+    var cs = window.getComputedStyle(root);
+    if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity || '1') === 0) {
+      // Allow re-checking already-docked bubble nodes
+      if (!root.classList.contains('minihalo-docked-bubble')) return false;
+    }
+    if (root.getAttribute('aria-hidden') === 'true') return false;
+
+    var buttons = root.querySelectorAll('button, [role="button"]');
+    if (buttons.length === 0) return false;
+
+    var hasExplicitBubbleClass =
+      /bubble/.test(classStr) ||
+      !!root.querySelector('.bubble-menu, [class*="bubble-menu"], [class*="BubbleMenu"]');
+
+    if (hasExplicitBubbleClass) return true;
+
+    // For generic Tippy roots, require a compact horizontal toolbar shape
+    if (root.hasAttribute('data-tippy-root') && buttons.length >= 2) {
+      var box = root.querySelector('.tippy-box') || root;
+      if (root.classList.contains('minihalo-docked-bubble')) return true;
+      var rect = box.getBoundingClientRect();
+      if (rect.width >= 60 && rect.height > 0 && rect.height <= 76 && rect.width >= rect.height * 1.3) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function resolveBubbleContextLabel() {
+    var st = readActiveState();
+    if (st.linkHref) return '链接';
+    var nodeName = st.activeNodeName || '';
+    if (!nodeName || nodeName === 'paragraph' || nodeName === 'text' || nodeName === 'heading') {
+      return st.selectionLength > 0 ? '选区' : '';
+    }
+    var mapped = friendlyNodeLabel(nodeName);
+    return mapped === nodeName ? '' : mapped;
+  }
+
+  function scanAndDockBubbleMenu() {
+    if (!state.stripped) return;
+    var pmEl = state.pmEl || document.querySelector('.ProseMirror');
+    if (!pmEl) return;
+
+    var candidates = document.querySelectorAll(
+      '.bubble-menu, [class*="bubble-menu"], [class*="BubbleMenu"], [data-tippy-root]'
+    );
+    var activeRoots = [];
+    for (var i = 0; i < candidates.length; i++) {
+      var el = candidates[i];
+      if (!isLikelyHaloBubbleMenu(el, pmEl)) continue;
+      // Prefer outermost tippy root so the Tippy wrapper/arrow is also hidden cleanly
+      var tippyRoot = el.closest('[data-tippy-root]');
+      var root = tippyRoot && !tippyRoot.contains(pmEl) ? tippyRoot : el;
+      if (activeRoots.indexOf(root) === -1) {
+        activeRoots.push(root);
+      }
+    }
+
+    // Release any previously docked root that is no longer active
+    document.querySelectorAll('.minihalo-docked-bubble').forEach(function (prev) {
+      if (activeRoots.indexOf(prev) === -1) {
+        prev.classList.remove('minihalo-docked-bubble');
+      }
+    });
+
+    state.bubbleButtons.clear();
+    var actions = [];
+    var seen = new Set();
+    var st = readActiveState();
+    var isPlainTextSelection =
+      st.selectionLength > 0 &&
+      !st.linkHref &&
+      (!st.activeNodeName ||
+        st.activeNodeName === 'paragraph' ||
+        st.activeNodeName === 'heading' ||
+        st.activeNodeName === 'text');
+
+    var btnIdx = 0;
+    activeRoots.forEach(function (root) {
+      root.classList.add('minihalo-docked-bubble');
+      var btns = root.querySelectorAll('button, [role="button"]');
+      btns.forEach(function (btn) {
+        if (btn.disabled || btn.getAttribute('aria-disabled') === 'true') return;
+        var rawLabel =
+          btn.getAttribute('aria-label') ||
+          btn.getAttribute('title') ||
+          btn.getAttribute('data-tooltip') ||
+          btn.getAttribute('data-title') ||
+          btn.textContent ||
+          (btn.parentElement &&
+            (btn.parentElement.getAttribute('title') ||
+              btn.parentElement.getAttribute('aria-label'))) ||
+          '';
+        var label = cleanBubbleLabel(rawLabel);
+        if (!label || label.length > 18) {
+          label = inferBubbleIconLabel(btn, btnIdx);
+        }
+        if (isPlainTextSelection && isDuplicateToolbarLabel(label)) {
+          return;
+        }
+        if (seen.has(label)) return;
+        seen.add(label);
+
+        var id = 'bm_btn_' + btnIdx++;
+        state.bubbleButtons.set(id, btn);
+
+        var cls = (btn.className && typeof btn.className === 'string' ? btn.className : '').toLowerCase();
+        var active =
+          btn.getAttribute('aria-pressed') === 'true' ||
+          btn.getAttribute('data-active') === 'true' ||
+          /\b(is-active|active)\b/.test(cls);
+        var danger = /删除|移除|delete|remove|trash/.test(label.toLowerCase()) || /danger|error|text-red/.test(cls);
+        var iconSvg = extractButtonSvg(btn);
+
+        actions.push({
+          id: id,
+          label: label,
+          iconSvg: iconSvg,
+          active: active,
+          danger: danger,
+          tooltip: label,
+        });
+      });
+    });
+
+    var contextLabel = actions.length > 0 ? resolveBubbleContextLabel() : '';
+    var sig =
+      contextLabel +
+      '::' +
+      actions
+        .map(function (a) {
+          return a.id + '|' + a.label + '|' + a.active + '|' + a.danger;
+        })
+        .join(',');
+
+    if (sig !== state.lastBubbleSig) {
+      state.lastBubbleSig = sig;
+      if (actions.length > 0) {
+        log(
+          'info',
+          'bubbleMenu[' +
+            contextLabel +
+            ']: ' +
+            actions
+              .map(function (a) {
+                return a.label + (a.iconSvg ? '(svg)' : '(text)');
+              })
+              .join(', ')
+        );
+      }
+      postToFlutter('bubbleMenu', {
+        context: contextLabel,
+        actions: actions,
+      });
+    }
+  }
+
+  function scheduleBubbleScan(delayMs) {
+    if (state.bubbleScanTimer) clearTimeout(state.bubbleScanTimer);
+    state.bubbleScanTimer = setTimeout(scanAndDockBubbleMenu, delayMs || 60);
+  }
+
   function execCommand(command, payload) {
     var t0 = performance.now();
     payload = payload || {};
@@ -1198,6 +1527,69 @@
           var nodeName = String(payload.id).replace('pm_node_', '');
           ok = insertSchemaNodePM(view, nodeName);
           usedLayer = 'proseMirror';
+        }
+      } else if (command === 'triggerBubbleItem') {
+        var bmBtn = state.bubbleButtons.get(payload.id);
+        if (bmBtn && typeof bmBtn.click === 'function') {
+          bmBtn.click();
+          ok = true;
+          usedLayer = 'domProxy';
+          scheduleBubbleScan(90);
+          setTimeout(scanAndDockBubbleMenu, 240);
+        }
+      } else if (command === 'insertImage') {
+        // 1. Prefer Halo's own image extension toolbox/command action (opens 上传/附件库/输入链接 card)
+        if (ed && ed.extensionManager && Array.isArray(ed.extensionManager.extensions)) {
+          var imgExt = ed.extensionManager.extensions.find(function (e) {
+            return e && e.name === 'image';
+          });
+          if (imgExt && imgExt.options) {
+            try {
+              if (typeof imgExt.options.getToolboxItems === 'function') {
+                var tb = imgExt.options.getToolboxItems({ editor: ed });
+                var tbList = Array.isArray(tb) ? tb : tb ? [tb] : [];
+                if (tbList[0] && typeof tbList[0].action === 'function') {
+                  tbList[0].action();
+                  ok = true;
+                  usedLayer = 'tiptap';
+                }
+              }
+              if (!ok && typeof imgExt.options.getCommandMenuItems === 'function') {
+                var cm = imgExt.options.getCommandMenuItems({ editor: ed });
+                var cmList = Array.isArray(cm) ? cm : cm ? [cm] : [];
+                if (cmList[0] && typeof cmList[0].command === 'function') {
+                  var imgSel = ed.state.selection;
+                  cmList[0].command({
+                    editor: ed,
+                    range: { from: imgSel.from, to: imgSel.to },
+                  });
+                  ok = true;
+                  usedLayer = 'tiptap';
+                }
+              }
+            } catch (imgErr) {
+              ok = false;
+            }
+          }
+        }
+        // 2. Fallback: insert empty Tiptap image node directly
+        if (!ok && ed && ed.chain) {
+          try {
+            ok = ed.chain().focus().insertContent({ type: 'image' }).run();
+            if (ok) usedLayer = 'tiptap';
+          } catch (imgErr2) {
+            ok = false;
+          }
+        }
+        // 3. Fallback: ProseMirror schema node
+        if (!ok && view) {
+          ok = insertSchemaNodePM(view, 'image');
+          if (ok) usedLayer = 'proseMirror';
+        }
+        // 4. Fallback: Console DOM toolbar button
+        if (!ok) {
+          ok = clickDomButtonByLabel([/^图片$/, /插入图片/, /^image$/i]);
+          if (ok) usedLayer = 'domProxy';
         }
       } else if (command === 'insertNode' && payload.nodeName) {
         if (ed && ed.commands && payload.nodeName === 'dpCallout' && ed.commands.setDpCallout) {
@@ -1412,6 +1804,7 @@
           code: [/行内代码/, /^代码$/],
           codeBlock: [/代码块/, /code block/i],
           horizontalRule: [/分割线/, /分隔线/, /horizontal/i],
+          insertImage: [/^图片$/, /插入图片/, /^image$/i],
           undo: [/撤销/, /undo/i],
           redo: [/重做/, /redo/i],
         };
@@ -1466,7 +1859,13 @@
   document.addEventListener('selectionchange', function () {
     if (!state.pmEl) return;
     scheduleStatePush();
+    scheduleBubbleScan(90);
   });
+
+  document.addEventListener('touchend', function () {
+    if (!state.pmEl) return;
+    scheduleBubbleScan(120);
+  }, { passive: true });
 
   if (window.visualViewport) {
     window.visualViewport.addEventListener('resize', function () {
@@ -1499,6 +1898,10 @@
       var pmNow = document.querySelector('.ProseMirror');
       if (pmNow && pmNow !== state.attachedPmEl) {
         probeEditor('mutation_new_pm');
+      }
+      attachTitleListener();
+      if (state.stripped && state.pmEl) {
+        scheduleBubbleScan(60);
       }
     });
     if (document.documentElement) {

@@ -58,7 +58,13 @@ class EditorController extends ChangeNotifier {
   }
 
   void _onBridgeChanged() {
-    if (!_disposed) notifyListeners();
+    if (_disposed) return;
+    final liveTitle = bridge.activeState.postTitle.trim();
+    if (liveTitle.isNotEmpty && liveTitle != post.title) {
+      post = post.copyWith(title: liveTitle);
+      _didMutate = true;
+    }
+    notifyListeners();
   }
 
   Future<bool> saveDraft() {

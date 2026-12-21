@@ -137,6 +137,7 @@ class EditorActiveState {
     this.selectionText = '',
     this.changeRevision = 0,
     this.activeNodeName = '',
+    this.postTitle = '',
     this.canUndo = false,
     this.canRedo = false,
     this.selectionLength = 0,
@@ -166,6 +167,7 @@ class EditorActiveState {
   final String selectionText;
   final int changeRevision;
   final String activeNodeName;
+  final String postTitle;
   final bool canUndo;
   final bool canRedo;
   final int selectionLength;
@@ -205,6 +207,7 @@ class EditorActiveState {
       selectionText: selectionText,
       changeRevision: changeRevision ?? this.changeRevision,
       activeNodeName: activeNodeName,
+      postTitle: postTitle,
       canUndo: canUndo,
       canRedo: canRedo,
       selectionLength: selectionLength,
@@ -248,6 +251,7 @@ class EditorActiveState {
       selectionText: json['selectionText']?.toString() ?? '',
       changeRevision: rawRevision is num ? rawRevision.toInt() : 0,
       activeNodeName: json['activeNodeName']?.toString() ?? '',
+      postTitle: json['postTitle']?.toString() ?? '',
       canUndo: json['canUndo'] == true,
       canRedo: json['canRedo'] == true,
       selectionLength: rawSelection is num ? rawSelection.toInt() : 0,
@@ -274,4 +278,36 @@ class BridgeLogEntry {
   final DateTime timestamp;
   final String level; // 'info' | 'warn' | 'error' | 'cmd'
   final String message;
+}
+
+class BubbleMenuAction {
+  const BubbleMenuAction({
+    required this.id,
+    required this.label,
+    this.iconSvg = '',
+    this.active = false,
+    this.danger = false,
+    this.tooltip = '',
+  });
+
+  final String id;
+  final String label;
+  final String iconSvg;
+  final bool active;
+  final bool danger;
+  final String tooltip;
+
+  String get signature =>
+      '$id|$label|${iconSvg.length}:${iconSvg.hashCode}|$active|$danger';
+
+  factory BubbleMenuAction.fromJson(Map<String, dynamic> json) {
+    return BubbleMenuAction(
+      id: json['id']?.toString() ?? '',
+      label: json['label']?.toString() ?? '',
+      iconSvg: json['iconSvg']?.toString() ?? '',
+      active: json['active'] == true,
+      danger: json['danger'] == true,
+      tooltip: json['tooltip']?.toString() ?? '',
+    );
+  }
 }

@@ -29,6 +29,9 @@ class EditorBridgeController extends ChangeNotifier {
 
   EditorCapabilities capabilities = const EditorCapabilities();
   EditorActiveState activeState = const EditorActiveState();
+  List<BubbleMenuAction> bubbleActions = const [];
+  String bubbleMenuContext = '';
+  String _lastBubbleSignature = '';
   final List<BridgeLogEntry> logs = [];
 
   static const int _maxLogs = 120;
@@ -101,6 +104,28 @@ class EditorBridgeController extends ChangeNotifier {
         isReady = data['ready'] == true;
         notifyListeners();
         break;
+      case 'bubbleMenu':
+        final rawActions = data['actions'];
+        final actions = rawActions is List
+            ? rawActions
+                  .whereType<Map>()
+                  .map(
+                    (e) =>
+                        BubbleMenuAction.fromJson(Map<String, dynamic>.from(e)),
+                  )
+                  .where((a) => a.id.isNotEmpty && a.label.isNotEmpty)
+                  .toList(growable: false)
+            : const <BubbleMenuAction>[];
+        final contextLabel = data['context']?.toString() ?? '';
+        final sig =
+            '$contextLabel::${actions.map((a) => a.signature).join(',')}';
+        if (sig != _lastBubbleSignature) {
+          _lastBubbleSignature = sig;
+          bubbleActions = actions;
+          bubbleMenuContext = contextLabel;
+          notifyListeners();
+        }
+        break;
       case 'log':
         _appendLog(
           data['level']?.toString() ?? 'info',
@@ -159,6 +184,7 @@ class EditorBridgeController extends ChangeNotifier {
   Future<void> toggleTaskList() => exec('taskList');
   Future<void> toggleCodeBlock() => exec('codeBlock');
   Future<void> insertHorizontalRule() => exec('horizontalRule');
+  Future<Map<String, dynamic>?> insertImage() => exec('insertImage');
   Future<void> undo() => exec('undo');
   Future<void> redo() => exec('redo');
   Future<void> focus() => exec('focus');
@@ -212,6 +238,9 @@ class EditorBridgeController extends ChangeNotifier {
 
   Future<void> triggerDomItem(String itemId) =>
       exec('triggerDomItem', {'id': itemId});
+
+  Future<void> triggerBubbleAction(String itemId) =>
+      exec('triggerBubbleItem', {'id': itemId});
 
   Future<void> toggleStrippedMode() async {
     isStripped = !isStripped;
