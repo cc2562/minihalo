@@ -1,65 +1,150 @@
+import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'app/app_controller.dart';
+import 'app/app_theme.dart';
+import 'app/home_shell.dart';
+import 'features/auth/auth_screen.dart';
 import 'models/halo_session.dart';
-import 'screens/auth_screen.dart';
-import 'screens/post_list_screen.dart';
-import 'services/auth_storage_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const MiniHaloApp());
+  final controller = AppController();
+  await controller.initialize();
+  runApp(MiniHaloApp(controller: controller));
 }
 
-class MiniHaloApp extends StatelessWidget {
-  const MiniHaloApp({super.key});
+class MiniHaloApp extends StatefulWidget {
+  const MiniHaloApp({super.key, required this.controller});
+
+  final AppController controller;
 
   @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'MiniHalo 原型',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: .fromSeed(seedColor: const Color(0xFF4A86E8)),
-        useMaterial3: true,
-      ),
-      home: const _BootstrapGate(),
-    );
-  }
+  State<MiniHaloApp> createState() => _MiniHaloAppState();
 }
 
-class _BootstrapGate extends StatefulWidget {
-  const _BootstrapGate();
-
-  @override
-  State<_BootstrapGate> createState() => _BootstrapGateState();
-}
-
-class _BootstrapGateState extends State<_BootstrapGate> {
-  final AuthStorageService _storage = AuthStorageService();
-  late final Future<HaloSiteConfig?> _sessionFuture;
+class _MiniHaloAppState extends State<MiniHaloApp> {
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+  M3EThemeController? _themeController;
+  ThemeMode? _appliedThemeMode;
+  HaloSession? _lastSession;
 
   @override
   void initState() {
     super.initState();
-    _sessionFuture = _storage.loadSession();
+    _lastSession = widget.controller.session;
+    widget.controller.addListener(_handleControllerChanged);
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_handleControllerChanged);
+    _themeController?.dispose();
+    super.dispose();
+  }
+
+  void _handleControllerChanged() {
+    final currentSession = widget.controller.session;
+    if (_lastSession != null && currentSession == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _navigatorKey.currentState?.popUntil((route) => route.isFirst);
+      });
+    }
+    _lastSession = currentSession;
+  }
+
+  M3EThemeController _themeControllerFor(ThemeMode mode) {
+    if (_themeController != null && _appliedThemeMode == mode) {
+      return _themeController!;
+    }
+    final previous = _themeController;
+    final next = M3EThemeController();
+    if (mode == ThemeMode.dark) {
+      next.setBrightness(Brightness.dark);
+    } else if (mode == ThemeMode.light) {
+      next.setBrightness(Brightness.light);
+    }
+    _themeController = next;
+    _appliedThemeMode = mode;
+    if (previous != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => previous.dispose());
+    }
+    return next;
   }
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<HaloSiteConfig?>(
-      future: _sessionFuture,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState != ConnectionState.done) {
-          return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
+    return ListenableBuilder(
+      listenable: widget.controller,
+      builder: (context, _) {
+        final controller = widget.controller;
+        final mode = controller.themeMode;
+        final m3eController = _themeControllerFor(mode);
+        final Widget home;
+        if (controller.initializing) {
+          home = const _LaunchSplash();
+        } else if (controller.isAuthenticated) {
+          home = HomeShell(
+            key: ValueKey('shell-${controller.session!.siteUrl}'),
+            controller: controller,
+          );
+        } else {
+          home = AuthScreen(
+            key: const ValueKey('auth'),
+            controller: controller,
           );
         }
-        final session = snapshot.data;
-        if (session != null) {
-          return PostListScreen(session: session, storage: _storage);
-        }
-        return AuthScreen(storage: _storage);
+
+        return M3EMaterialApp(
+          title: 'MiniHalo',
+          debugShowCheckedModeBanner: false,
+          navigatorKey: _navigatorKey,
+          data: buildMiniHaloThemeData(),
+          autoTheming: mode == ThemeMode.system,
+          initialTheme: mode == ThemeMode.dark
+              ? Brightness.dark
+              : Brightness.light,
+          dynamicColoring: true,
+          controller: m3eController,
+          locale: const Locale('zh', 'CN'),
+          supportedLocales: const [Locale('zh', 'CN'), Locale('en', 'US')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          home: home,
+        );
       },
+    );
+  }
+}
+
+class _LaunchSplash extends StatelessWidget {
+  const _LaunchSplash();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Scaffold(
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 64,
+              height: 64,
+              decoration: BoxDecoration(
+                color: colors.primaryContainer,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Icon(
+                Icons.auto_stories_rounded,
+                size: 34,
+                color: colors.onPrimaryContainer,
+              ),
+            ),
+            const SizedBox(height: 20),
+            const M3ELoadingIndicator(),
+          ],
+        ),
+      ),
     );
   }
 }

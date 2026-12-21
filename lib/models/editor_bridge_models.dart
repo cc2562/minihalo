@@ -91,14 +91,12 @@ class EditorCapabilities {
     final rawItems = json['toolbarItems'];
     final items = rawItems is List
         ? rawItems
-            .whereType<Map>()
-            .map(
-              (e) => PluginToolbarItem.fromJson(
-                Map<String, dynamic>.from(e),
-              ),
-            )
-            .where((item) => item.id.isNotEmpty && item.label.isNotEmpty)
-            .toList(growable: false)
+              .whereType<Map>()
+              .map(
+                (e) => PluginToolbarItem.fromJson(Map<String, dynamic>.from(e)),
+              )
+              .where((item) => item.id.isNotEmpty && item.label.isNotEmpty)
+              .toList(growable: false)
         : const <PluginToolbarItem>[];
 
     return EditorCapabilities(
@@ -131,6 +129,13 @@ class EditorActiveState {
     this.orderedList = false,
     this.taskList = false,
     this.codeBlock = false,
+    this.highlight = false,
+    this.subscript = false,
+    this.superscript = false,
+    this.linkHref = '',
+    this.textAlign = 'left',
+    this.selectionText = '',
+    this.changeRevision = 0,
     this.activeNodeName = '',
     this.canUndo = false,
     this.canRedo = false,
@@ -153,6 +158,13 @@ class EditorActiveState {
   final bool orderedList;
   final bool taskList;
   final bool codeBlock;
+  final bool highlight;
+  final bool subscript;
+  final bool superscript;
+  final String linkHref;
+  final String textAlign;
+  final String selectionText;
+  final int changeRevision;
   final String activeNodeName;
   final bool canUndo;
   final bool canRedo;
@@ -162,6 +174,47 @@ class EditorActiveState {
   final int? lastCommandLatencyMs;
   final String lastCommandName;
   final String lastCommandLayer;
+
+  EditorActiveState copyWith({
+    bool? isDirty,
+    int? changeRevision,
+    int? headingLevel,
+    bool? highlight,
+    bool? subscript,
+    bool? superscript,
+    String? linkHref,
+    String? textAlign,
+  }) {
+    return EditorActiveState(
+      headingLevel: headingLevel ?? this.headingLevel,
+      bold: bold,
+      italic: italic,
+      strike: strike,
+      underline: underline,
+      code: code,
+      blockquote: blockquote,
+      bulletList: bulletList,
+      orderedList: orderedList,
+      taskList: taskList,
+      codeBlock: codeBlock,
+      highlight: highlight ?? this.highlight,
+      subscript: subscript ?? this.subscript,
+      superscript: superscript ?? this.superscript,
+      linkHref: linkHref ?? this.linkHref,
+      textAlign: textAlign ?? this.textAlign,
+      selectionText: selectionText,
+      changeRevision: changeRevision ?? this.changeRevision,
+      activeNodeName: activeNodeName,
+      canUndo: canUndo,
+      canRedo: canRedo,
+      selectionLength: selectionLength,
+      hasFocus: hasFocus,
+      isDirty: isDirty ?? this.isDirty,
+      lastCommandLatencyMs: lastCommandLatencyMs,
+      lastCommandName: lastCommandName,
+      lastCommandLayer: lastCommandLayer,
+    );
+  }
 
   factory EditorActiveState.fromJson(
     Map<String, dynamic> json, {
@@ -173,6 +226,7 @@ class EditorActiveState {
     final heading = rawHeading is num ? rawHeading.toInt() : 0;
     final rawSelection = json['selectionLength'];
     final rawLatency = json['lastCommandLatencyMs'];
+    final rawRevision = json['changeRevision'];
 
     return EditorActiveState(
       headingLevel: heading,
@@ -186,6 +240,13 @@ class EditorActiveState {
       orderedList: json['orderedList'] == true,
       taskList: json['taskList'] == true,
       codeBlock: json['codeBlock'] == true,
+      highlight: json['highlight'] == true,
+      subscript: json['subscript'] == true,
+      superscript: json['superscript'] == true,
+      linkHref: json['linkHref']?.toString() ?? '',
+      textAlign: json['textAlign']?.toString() ?? 'left',
+      selectionText: json['selectionText']?.toString() ?? '',
+      changeRevision: rawRevision is num ? rawRevision.toInt() : 0,
       activeNodeName: json['activeNodeName']?.toString() ?? '',
       canUndo: json['canUndo'] == true,
       canRedo: json['canRedo'] == true,
@@ -195,7 +256,8 @@ class EditorActiveState {
       lastCommandLatencyMs: rawLatency is num
           ? rawLatency.toInt()
           : previousLatencyMs,
-      lastCommandName: json['lastCommandName']?.toString() ?? previousCommandName,
+      lastCommandName:
+          json['lastCommandName']?.toString() ?? previousCommandName,
       lastCommandLayer:
           json['lastCommandLayer']?.toString() ?? previousCommandLayer,
     );

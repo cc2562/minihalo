@@ -58,6 +58,7 @@
   ]);
   var state = {
     stripped: true,
+    dark: false,
     tiptapEditor: null,
     pmView: null,
     pmEl: null,
@@ -68,6 +69,7 @@
     lastCommandLayer: '',
     lastCommandLatencyMs: null,
     isDirty: false,
+    changeRevision: 0,
     stateTimer: null,
     probeNotes: [],
     observer: null,
@@ -93,6 +95,30 @@
 
   function log(level, message) {
     postToFlutter('log', { level: level, message: String(message) });
+  }
+
+  function applyDarkMode(enabled) {
+    state.dark = !!enabled;
+    var html = document.documentElement;
+    if (!html) return;
+    if (state.dark) {
+      html.classList.add('dark');
+      html.classList.add('minihalo-dark');
+      if (html.style) html.style.colorScheme = 'dark';
+    } else {
+      html.classList.remove('minihalo-dark');
+      // Only remove Halo's dark class when MiniHalo owns the dark state.
+      if (window.__MINIHALO_DARK_OWNED__ !== false) {
+        html.classList.remove('dark');
+      }
+      if (html.style) html.style.removeProperty('color-scheme');
+    }
+  }
+
+  function markDirtyFromUserInput() {
+    state.isDirty = true;
+    state.changeRevision += 1;
+    scheduleStatePush();
   }
 
   function applyStrippedMode(enabled) {
@@ -622,8 +648,7 @@
       scheduleStatePush();
     };
     pmEl.addEventListener('input', function () {
-      state.isDirty = true;
-      scheduleStatePush();
+      markDirtyFromUserInput();
     });
     pmEl.addEventListener('keyup', onChange);
     pmEl.addEventListener('mouseup', onChange);
@@ -649,12 +674,19 @@
       orderedList: false,
       taskList: false,
       codeBlock: false,
+      highlight: false,
+      subscript: false,
+      superscript: false,
+      linkHref: '',
+      textAlign: 'left',
+      selectionText: '',
       activeNodeName: '',
       canUndo: false,
       canRedo: false,
       selectionLength: 0,
       hasFocus: false,
       isDirty: state.isDirty,
+      changeRevision: state.changeRevision,
       lastCommandLatencyMs: state.lastCommandLatencyMs,
       lastCommandName: state.lastCommandName,
       lastCommandLayer: state.lastCommandLayer,
@@ -688,11 +720,38 @@
         result.canUndo = !!(ed.can && ed.can().undo && ed.can().undo());
         result.canRedo = !!(ed.can && ed.can().redo && ed.can().redo());
       } catch (e) {}
+      try {
+        result.highlight = !!ed.isActive('highlight');
+        result.subscript = !!ed.isActive('subscript');
+        result.superscript = !!ed.isActive('superscript');
+        if (ed.isActive('link')) {
+          var linkAttrs = ed.getAttributes('link') || {};
+          result.linkHref = String(linkAttrs.href || '');
+        }
+      } catch (e) {}
       if (ed.state && ed.state.selection) {
-        result.selectionLength = Math.abs(
-          ed.state.selection.to - ed.state.selection.from
-        );
-        result.activeNodeName = ed.state.selection.$from?.parent?.type?.name || '';
+        var edSel = ed.state.selection;
+        var edSelLength = Math.abs(edSel.to - edSel.from);
+        result.selectionLength = edSelLength;
+        result.activeNodeName = edSel.$from?.parent?.type?.name || '';
+        if (!edSel.empty && edSelLength <= 500) {
+          try {
+            result.selectionText = ed.state.doc.textBetween(
+              edSel.from,
+              edSel.to,
+              ' '
+            );
+          } catch (e) {}
+        }
+        try {
+          for (var ad = edSel.$from.depth; ad >= 0; ad--) {
+            var alignNode = edSel.$from.node(ad);
+            if (alignNode && alignNode.attrs && alignNode.attrs.textAlign) {
+              result.textAlign = String(alignNode.attrs.textAlign);
+              break;
+            }
+          }
+        } catch (e) {}
       }
       return result;
     }
@@ -702,8 +761,23 @@
       state.pmView = view;
       var sel = view.state.selection;
       var $from = sel.$from;
-      result.selectionLength = Math.abs(sel.to - sel.from);
+      var selLength = Math.abs(sel.to - sel.from);
+      result.selectionLength = selLength;
       result.activeNodeName = $from.parent?.type?.name || '';
+      if (!sel.empty && selLength <= 500) {
+        try {
+          result.selectionText = view.state.doc.textBetween(sel.from, sel.to, ' ');
+        } catch (e) {}
+      }
+      try {
+        for (var ad2 = $from.depth; ad2 >= 0; ad2--) {
+          var alignNode2 = $from.node(ad2);
+          if (alignNode2 && alignNode2.attrs && alignNode2.attrs.textAlign) {
+            result.textAlign = String(alignNode2.attrs.textAlign);
+            break;
+          }
+        }
+      } catch (e) {}
 
       for (var d = $from.depth; d >= 0; d--) {
         var node = $from.node(d);
@@ -744,6 +818,12 @@
         if (mn === 'strike') result.strike = true;
         if (mn === 'underline') result.underline = true;
         if (mn === 'code') result.code = true;
+        if (mn === 'highlight') result.highlight = true;
+        if (mn === 'subscript') result.subscript = true;
+        if (mn === 'superscript') result.superscript = true;
+        if (mn === 'link') {
+          result.linkHref = String((m.attrs && m.attrs.href) || '');
+        }
       });
 
       // Check history$ plugin state if available
@@ -805,6 +885,100 @@
         ? tr.removeMark(sel.from, sel.to, markType)
         : tr.addMark(sel.from, sel.to, markType.create());
     }
+    view.dispatch(tr.scrollIntoView());
+    view.focus();
+    return true;
+  }
+
+  function addLinkMarkPM(view, href) {
+    var linkType = view.state.schema.marks.link;
+    if (!linkType) return false;
+    var sel = view.state.selection;
+    if (sel.empty) return false;
+    var tr = view.state.tr.addMark(sel.from, sel.to, linkType.create({ href: href }));
+    view.dispatch(tr.scrollIntoView());
+    view.focus();
+    return true;
+  }
+
+  function removeLinkPM(view) {
+    var linkType = view.state.schema.marks.link;
+    if (!linkType) return false;
+    var sel = view.state.selection;
+    if (sel.empty) return false;
+    var tr = view.state.tr.removeMark(sel.from, sel.to, linkType);
+    view.dispatch(tr.scrollIntoView());
+    view.focus();
+    return true;
+  }
+
+  function replaceWithLinkPM(view, text, href) {
+    var schema = view.state.schema;
+    var linkType = schema.marks.link;
+    if (!linkType) return false;
+    var value = String(text || '');
+    var target = String(href || '').trim();
+    if (!target) return removeLinkPM(view);
+    if (!value) return addLinkMarkPM(view, target);
+    var sel = view.state.selection;
+    var linkNode = schema.text(value, [linkType.create({ href: target })]);
+    var tr = view.state.tr.replaceWith(sel.from, sel.to, linkNode);
+    view.dispatch(tr.scrollIntoView());
+    view.focus();
+    return true;
+  }
+
+  function setTextAlignPM(view, align) {
+    var schema = view.state.schema;
+    if (
+      !schema.nodes.heading ||
+      !('textAlign' in (schema.nodes.heading.attrs || {}))
+    ) {
+      return false;
+    }
+    var sel = view.state.selection;
+    var $from = sel.$from;
+    for (var d = $from.depth; d >= 1; d--) {
+      var node = $from.node(d);
+      if (!node || !node.attrs || !('textAlign' in node.attrs)) continue;
+      var attrs = Object.assign({}, node.attrs);
+      attrs.textAlign = align === 'left' ? null : align;
+      try {
+        view.dispatch(
+          view.state.tr
+            .setNodeMarkup($from.before(d), null, attrs)
+            .scrollIntoView()
+        );
+        view.focus();
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+    return false;
+  }
+
+  function clearFormattingPM(view) {
+    var schema = view.state.schema;
+    var paraType = schema.nodes.paragraph;
+    if (!paraType) return false;
+    var sel = view.state.selection;
+    var targets = [];
+    view.state.doc.nodesBetween(sel.from, sel.to, function (node, pos) {
+      if (node.isTextblock && node.type.name !== 'paragraph') {
+        targets.push({ node: node, pos: pos });
+      }
+    });
+    var tr = view.state.tr.removeMark(sel.from, sel.to);
+    targets.forEach(function (entry) {
+      try {
+        tr.setBlockType(
+          entry.pos + 1,
+          entry.pos + entry.node.nodeSize - 1,
+          paraType
+        );
+      } catch (e) {}
+    });
     view.dispatch(tr.scrollIntoView());
     view.focus();
     return true;
@@ -1042,6 +1216,34 @@
         var settingsRes = findAndClickSettingsButton();
         ok = settingsRes.ok;
         usedLayer = 'domProxy';
+      } else if (command === 'setLink' || command === 'unsetLink') {
+        var hrefVal = command === 'unsetLink' ? '' : String(payload.href || '').trim();
+        var textVal = command === 'unsetLink' ? '' : String(payload.text || '');
+        var linkSelection = view ? view.state.selection : null;
+        var sameSelectionText = false;
+        if (view && textVal && linkSelection && !linkSelection.empty) {
+          try {
+            sameSelectionText =
+              view.state.doc.textBetween(linkSelection.from, linkSelection.to, ' ') === textVal;
+          } catch (e) {}
+        }
+        if (view && textVal && !sameSelectionText) {
+          // Editing link text changes document content, so use the ProseMirror transaction directly.
+          ok = false;
+          usedLayer = 'proseMirror';
+        } else if (ed && view && view.state.schema.marks.link) {
+          try {
+            usedLayer = 'tiptap';
+            if (!hrefVal) {
+              ok = ed.chain().focus().extendMarkRange('link').unsetLink().run();
+            } else {
+              ok = ed.chain().focus().extendMarkRange('link').setLink({ href: hrefVal }).run();
+            }
+          } catch (inner) {
+            ok = false;
+            usedLayer = 'proseMirror';
+          }
+        }
       } else if (ed) {
         usedLayer = 'tiptap';
         var ch = ed.chain().focus();
@@ -1088,6 +1290,25 @@
             break;
           case 'redo':
             ok = ch.redo().run();
+            break;
+          case 'highlight':
+            ok = typeof ch.toggleHighlight === 'function' ? ch.toggleHighlight().run() : false;
+            break;
+          case 'subscript':
+            ok = typeof ch.toggleSubscript === 'function' ? ch.toggleSubscript().run() : false;
+            break;
+          case 'superscript':
+            ok = typeof ch.toggleSuperscript === 'function' ? ch.toggleSuperscript().run() : false;
+            break;
+          case 'align':
+            var alignVal = String(payload.align || 'left');
+            ok = typeof ch.setTextAlign === 'function' ? ch.setTextAlign(alignVal).run() : false;
+            break;
+          case 'clearFormatting':
+            ok =
+              typeof ch.unsetAllMarks === 'function' && typeof ch.clearNodes === 'function'
+                ? ch.unsetAllMarks().clearNodes().run()
+                : false;
             break;
           default:
             ok = false;
@@ -1140,6 +1361,35 @@
           case 'redo':
             ok = dispatchShortcut('z', true);
             break;
+          case 'highlight':
+            ok = toggleMarkPM(view, ['highlight']);
+            break;
+          case 'subscript':
+            ok = toggleMarkPM(view, ['subscript']);
+            break;
+          case 'superscript':
+            ok = toggleMarkPM(view, ['superscript']);
+            break;
+          case 'setLink':
+            var linkText = String(payload.text || '');
+            var linkHref = String(payload.href || '').trim();
+            if (linkText) {
+              ok = replaceWithLinkPM(view, linkText, linkHref);
+            } else if (!linkHref) {
+              ok = removeLinkPM(view);
+            } else {
+              ok = addLinkMarkPM(view, linkHref);
+            }
+            break;
+          case 'unsetLink':
+            ok = removeLinkPM(view);
+            break;
+          case 'align':
+            ok = setTextAlignPM(view, String(payload.align || 'left'));
+            break;
+          case 'clearFormatting':
+            ok = clearFormattingPM(view);
+            break;
           default:
             ok = false;
         }
@@ -1175,8 +1425,15 @@
     state.lastCommandName = command;
     state.lastCommandLayer = usedLayer;
     state.lastCommandLatencyMs = latency;
-    if (ok && command !== 'blur' && command !== 'triggerSave') {
+    if (
+      ok &&
+      command !== 'blur' &&
+      command !== 'triggerSave' &&
+      command !== 'focus' &&
+      command !== 'openSettings'
+    ) {
       state.isDirty = true;
+      state.changeRevision += 1;
       scrollSelectionIntoView();
     }
 
@@ -1200,6 +1457,7 @@
       rawType: 'HTML',
       layer: state.layer,
       length: html.length,
+      changeRevision: state.changeRevision,
     };
   }
 
@@ -1257,6 +1515,7 @@
     getState: readActiveState,
     getSnapshot: getSnapshot,
     setStripped: applyStrippedMode,
+    setDark: applyDarkMode,
     markClean: function () {
       state.isDirty = false;
       scheduleStatePush();

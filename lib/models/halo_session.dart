@@ -1,27 +1,6 @@
-enum HaloAuthMode {
-  webViewCookie('webview_cookie', 'WebView 登录 (Cookie)'),
-
-  /// 已弃用：托管 Console 编辑器原生依赖 Session Cookie，PAT 模式不再作为主流程维护。
-  pat('pat', '个人令牌 (PAT·已弃用)');
-
-  const HaloAuthMode(this.storageKey, this.label);
-
-  final String storageKey;
-  final String label;
-
-  static HaloAuthMode fromStorage(String? value) {
-    return HaloAuthMode.values.firstWhere(
-      (mode) => mode.storageKey == value,
-      orElse: () => HaloAuthMode.webViewCookie,
-    );
-  }
-}
-
-class HaloSiteConfig {
-  const HaloSiteConfig({
+class HaloSession {
+  const HaloSession({
     required this.siteUrl,
-    required this.authMode,
-    this.pat,
     this.username,
     this.displayName,
     this.avatar,
@@ -29,8 +8,6 @@ class HaloSiteConfig {
   });
 
   final String siteUrl;
-  final HaloAuthMode authMode;
-  final String? pat;
   final String? username;
   final String? displayName;
   final String? avatar;
@@ -44,31 +21,33 @@ class HaloSiteConfig {
     return 'Halo 用户';
   }
 
-  String? get resolvedAvatarUrl {
-    final raw = avatar?.trim() ?? '';
-    if (raw.isEmpty) return null;
-    if (raw.startsWith('http://') || raw.startsWith('https://')) {
-      return raw;
-    }
-    if (raw.startsWith('/')) {
-      return '$siteUrl$raw';
-    }
-    return '$siteUrl/$raw';
+  String get hostLabel {
+    final uri = Uri.tryParse(siteUrl);
+    return uri?.host.isNotEmpty == true ? uri!.host : siteUrl;
   }
 
-  HaloSiteConfig copyWith({
+  String? get resolvedAvatarUrl => resolveAssetUrl(avatar);
+
+  String? resolveAssetUrl(String? raw) => resolveUrl(siteUrl, raw);
+
+  static String? resolveUrl(String siteUrl, String? raw) {
+    final value = raw?.trim() ?? '';
+    if (value.isEmpty) return null;
+    final parsed = Uri.tryParse(value);
+    if (parsed != null && parsed.hasScheme) return value;
+    if (value.startsWith('//')) return 'https:$value';
+    return value.startsWith('/') ? '$siteUrl$value' : '$siteUrl/$value';
+  }
+
+  HaloSession copyWith({
     String? siteUrl,
-    HaloAuthMode? authMode,
-    String? pat,
     String? username,
     String? displayName,
     String? avatar,
     List<String>? roles,
   }) {
-    return HaloSiteConfig(
+    return HaloSession(
       siteUrl: siteUrl ?? this.siteUrl,
-      authMode: authMode ?? this.authMode,
-      pat: pat ?? this.pat,
       username: username ?? this.username,
       displayName: displayName ?? this.displayName,
       avatar: avatar ?? this.avatar,
@@ -88,11 +67,7 @@ class HaloSiteConfig {
     }
     final normalizedPath = uri.path.replaceAll(RegExp(r'/+$'), '');
     return uri
-        .replace(
-          path: normalizedPath,
-          queryParameters: null,
-          fragment: null,
-        )
+        .replace(path: normalizedPath, query: null, fragment: null)
         .toString()
         .replaceAll(RegExp(r'/+$'), '');
   }

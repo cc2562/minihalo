@@ -5,11 +5,24 @@ import 'package:in_app_webview_flutter/flutter_inappwebview.dart';
 
 import '../models/editor_bridge_models.dart';
 
+class EditorSnapshot {
+  const EditorSnapshot({
+    required this.html,
+    required this.rawType,
+    required this.changeRevision,
+  });
+
+  final String html;
+  final String rawType;
+  final int changeRevision;
+}
+
 class EditorBridgeController extends ChangeNotifier {
   InAppWebViewController? _webViewController;
 
   bool isReady = false;
   bool isStripped = true;
+  bool isDark = false;
   double loadProgress = 0;
   String? currentUrl;
   String? lastError;
@@ -103,11 +116,7 @@ class EditorBridgeController extends ChangeNotifier {
   void _appendLog(String level, String message) {
     logs.insert(
       0,
-      BridgeLogEntry(
-        timestamp: DateTime.now(),
-        level: level,
-        message: message,
-      ),
+      BridgeLogEntry(timestamp: DateTime.now(), level: level, message: message),
     );
     if (logs.length > _maxLogs) {
       logs.removeRange(_maxLogs, logs.length);
@@ -157,6 +166,47 @@ class EditorBridgeController extends ChangeNotifier {
   Future<void> triggerHaloNativeSave() => exec('triggerSave');
   Future<Map<String, dynamic>?> openPostSettings() => exec('openSettings');
 
+  Future<void> toggleHighlight() => exec('highlight');
+  Future<void> toggleSubscript() => exec('subscript');
+  Future<void> toggleSuperscript() => exec('superscript');
+  Future<void> setTextAlign(String align) => exec('align', {'align': align});
+  Future<void> clearFormatting() => exec('clearFormatting');
+
+  Future<Map<String, dynamic>?> setLink({
+    required String text,
+    required String href,
+  }) {
+    return exec('setLink', {'text': text, 'href': href});
+  }
+
+  Future<Map<String, dynamic>?> unsetLink() => exec('unsetLink');
+
+  Future<void> applyTheme({required bool dark}) async {
+    final changed = isDark != dark;
+    isDark = dark;
+    if (changed) notifyListeners();
+    final controller = _webViewController;
+    if (controller == null) return;
+    try {
+      await controller.evaluateJavascript(
+        source:
+            'window.haloEditorBridge && window.haloEditorBridge.setDark(${dark ? 'true' : 'false'});',
+      );
+    } catch (e) {
+      _appendLog('warn', '同步编辑器主题失败: $e');
+    }
+  }
+
+  Future<void> reload() async {
+    final controller = _webViewController;
+    if (controller == null) return;
+    isReady = false;
+    lastError = null;
+    loadProgress = 0;
+    notifyListeners();
+    await controller.reload();
+  }
+
   Future<void> insertPluginNode(String nodeName) =>
       exec('insertNode', {'nodeName': nodeName});
 
@@ -180,8 +230,7 @@ class EditorBridgeController extends ChangeNotifier {
     _appendLog('info', '手动触发重新探测…');
     notifyListeners();
     await controller.evaluateJavascript(
-      source:
-          'window.haloEditorBridge && window.haloEditorBridge.probe();',
+      source: 'window.haloEditorBridge && window.haloEditorBridge.probe();',
     );
   }
 
@@ -189,21 +238,60 @@ class EditorBridgeController extends ChangeNotifier {
     final controller = _webViewController;
     if (controller == null) return;
     await controller.evaluateJavascript(
-      source:
-          'window.haloEditorBridge && window.haloEditorBridge.markClean();',
+      source: 'window.haloEditorBridge && window.haloEditorBridge.markClean();',
     );
+    activeState = activeState.copyWith(isDirty: false);
+    notifyListeners();
   }
 
-  Future<String?> getSnapshotHtml() async {
+  Future<int?> currentChangeRevision() async {
+    final controller = _webViewController;
+    if (controller == null) return null;
+    try {
+      final result = await controller.evaluateJavascript(
+        source: 'window.haloEditorBridge ? window.haloEditorBridge.getState().changeRevision : null;',
+      );
+      if (result is num) return result.toInt();
+      if (result is String) return int.tryParse(result);
+    } catch (e) {
+      _appendLog('warn', '读取内容变更版本失败: $e');
+    }
+    return null;
+  }
+
+  Future<bool?> currentIsDirty() async {
+    final controller = _webViewController;
+    if (controller == null) return null;
+    try {
+      final result = await controller.evaluateJavascript(
+        source: 'window.haloEditorBridge ? !!window.haloEditorBridge.getState().isDirty : null;',
+      );
+      if (result is bool) return result;
+    } catch (e) {
+      _appendLog('warn', '读取未保存状态失败: $e');
+    }
+    return null;
+  }
+
+  Future<EditorSnapshot?> captureSnapshot() async {
     final controller = _webViewController;
     if (controller == null) return null;
     try {
       final res = await controller.evaluateJavascript(
-        source:
-            'window.haloEditorBridge ? window.haloEditorBridge.getSnapshot() : null;',
+        source: 'window.haloEditorBridge ? window.haloEditorBridge.getSnapshot() : null;',
       );
       if (res is Map) {
-        return res['html']?.toString();
+        final map = Map<String, dynamic>.from(res);
+        final html = map['html']?.toString();
+        if (html == null) return null;
+        final rawRevision = map['changeRevision'] ?? map['revision'];
+        return EditorSnapshot(
+          html: html,
+          rawType: map['rawType']?.toString() ?? 'HTML',
+          changeRevision: rawRevision is num
+              ? rawRevision.toInt()
+              : int.tryParse(rawRevision?.toString() ?? '') ?? 0,
+        );
       }
       return null;
     } catch (e) {
@@ -211,6 +299,10 @@ class EditorBridgeController extends ChangeNotifier {
       notifyListeners();
       return null;
     }
+  }
+
+  Future<String?> getSnapshotHtml() async {
+    return (await captureSnapshot())?.html;
   }
 
   String buildDiagnosticReportJson({
@@ -228,6 +320,7 @@ class EditorBridgeController extends ChangeNotifier {
       'cookieSummary': cookieSummary,
       'bridgeReady': isReady,
       'strippedMode': isStripped,
+      'darkMode': isDark,
       'capabilities': {
         'layer': capabilities.layer.badgeLabel,
         'hasTiptap': capabilities.hasTiptap,
@@ -243,6 +336,11 @@ class EditorBridgeController extends ChangeNotifier {
       'activeState': {
         'headingLevel': activeState.headingLevel,
         'activeNodeName': activeState.activeNodeName,
+        'highlight': activeState.highlight,
+        'linkHref': activeState.linkHref,
+        'textAlign': activeState.textAlign,
+        'isDirty': activeState.isDirty,
+        'changeRevision': activeState.changeRevision,
         'lastCommandName': activeState.lastCommandName,
         'lastCommandLayer': activeState.lastCommandLayer,
         'lastCommandLatencyMs': activeState.lastCommandLatencyMs,

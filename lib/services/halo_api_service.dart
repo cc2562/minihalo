@@ -1,8 +1,15 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:in_app_webview_flutter/flutter_inappwebview.dart';
 
+import '../models/halo_comment_summary.dart';
 import '../models/halo_post.dart';
 import '../models/halo_session.dart';
+import '../models/halo_stats.dart';
+import '../models/halo_taxonomy.dart';
+import '../utils/json_parse.dart';
+import 'halo_api.dart';
 
 class HaloApiException implements Exception {
   const HaloApiException(this.message, {this.statusCode});
@@ -12,7 +19,7 @@ class HaloApiException implements Exception {
 
   @override
   String toString() =>
-      statusCode != null ? '[$statusCode] $message' : message;
+      statusCode == null ? message : '$message（HTTP $statusCode）';
 }
 
 class HaloCookieStatus {
@@ -27,62 +34,55 @@ class HaloCookieStatus {
   final bool hasSessionCookie;
 }
 
-class HaloApiService {
-  HaloApiService({required this.config})
+class HaloApiService implements HaloApi {
+  HaloApiService({required this.config, this.onUnauthorized})
     : _dio = Dio(
         BaseOptions(
           baseUrl: config.siteUrl,
           connectTimeout: const Duration(seconds: 15),
-          receiveTimeout: const Duration(seconds: 20),
+          receiveTimeout: const Duration(seconds: 25),
           headers: const {'Accept': 'application/json'},
         ),
       ) {
     _dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
-          if (config.authMode == HaloAuthMode.pat) {
-            var token = config.pat?.trim() ?? '';
-            if (token.toLowerCase().startsWith('bearer ')) {
-              token = token.substring(7).trim();
-            }
-            if (token.isNotEmpty) {
-              options.headers['Authorization'] = 'Bearer $token';
-            }
-          } else {
-            final cookies = await CookieManager.instance().getCookies(
-              url: WebUri(config.siteUrl),
-            );
-            if (cookies.isNotEmpty) {
-              final cookieHeader = cookies
-                  .map((c) => '${c.name}=${c.value}')
-                  .join('; ');
-              options.headers['Cookie'] = cookieHeader;
-
-              final method = options.method.toUpperCase();
-              if (method == 'POST' ||
-                  method == 'PUT' ||
-                  method == 'PATCH' ||
-                  method == 'DELETE') {
-                for (final cookie in cookies) {
-                  if (cookie.name == 'XSRF-TOKEN') {
-                    options.headers['X-XSRF-TOKEN'] = cookie.value;
-                    break;
-                  }
+          final cookies = await _readCookies();
+          if (cookies.isNotEmpty) {
+            options.headers['Cookie'] = cookies
+                .map((cookie) => '${cookie.name}=${cookie.value}')
+                .join('; ');
+            final method = options.method.toUpperCase();
+            if (method == 'POST' ||
+                method == 'PUT' ||
+                method == 'PATCH' ||
+                method == 'DELETE') {
+              for (final cookie in cookies) {
+                if (cookie.name.toUpperCase() == 'XSRF-TOKEN') {
+                  options.headers['X-XSRF-TOKEN'] = cookie.value;
+                  break;
                 }
               }
             }
           }
           handler.next(options);
         },
+        onError: (error, handler) {
+          if (error.response?.statusCode == 401 && onUnauthorized != null) {
+            unawaited(Future<void>.microtask(onUnauthorized!));
+          }
+          handler.next(error);
+        },
       ),
     );
   }
 
-  final HaloSiteConfig config;
+  final HaloSession config;
+  final Future<void> Function()? onUnauthorized;
   final Dio _dio;
 
   static Future<HaloCookieStatus> inspectCookies(String siteUrl) async {
-    final normalized = HaloSiteConfig.normalizeSiteUrl(siteUrl);
+    final normalized = HaloSession.normalizeSiteUrl(siteUrl);
     if (normalized.isEmpty) {
       return const HaloCookieStatus(
         cookieNames: [],
@@ -90,143 +90,264 @@ class HaloApiService {
         hasSessionCookie: false,
       );
     }
-    final cookies = await CookieManager.instance().getCookies(
-      url: WebUri(normalized),
-    );
-    final names = cookies.map((c) => c.name).toList(growable: false);
-    final hasXsrf = names.any((n) => n.toUpperCase() == 'XSRF-TOKEN');
-    final hasSession = names.any(
-      (n) =>
-          n.toUpperCase().contains('SESSION') ||
-          n.toLowerCase().contains('halo'),
-    );
-    return HaloCookieStatus(
-      cookieNames: names,
-      hasXsrfToken: hasXsrf,
-      hasSessionCookie: hasSession,
-    );
+    try {
+      final cookies = await CookieManager.instance().getCookies(
+        url: WebUri(normalized),
+      );
+      final names = cookies
+          .map((cookie) => cookie.name)
+          .toList(growable: false);
+      final upper = names.map((name) => name.toUpperCase()).toList();
+      return HaloCookieStatus(
+        cookieNames: names,
+        hasXsrfToken: upper.contains('XSRF-TOKEN'),
+        hasSessionCookie: upper.any(
+          (name) => name.contains('SESSION') || name.contains('HALO'),
+        ),
+      );
+    } catch (_) {
+      return const HaloCookieStatus(
+        cookieNames: [],
+        hasXsrfToken: false,
+        hasSessionCookie: false,
+      );
+    }
   }
 
-  Future<HaloSiteConfig> fetchCurrentUser() async {
-    final endpoints = <String>[
-      '/apis/api.console.halo.run/v1alpha1/users/-',
-      '/apis/uc.api.halo.run/v1alpha1/users/-',
-    ];
-    final errors = <String>[];
+  Future<List<Cookie>> _readCookies() async {
+    try {
+      return await CookieManager.instance().getCookies(
+        url: WebUri(config.siteUrl),
+      );
+    } catch (_) {
+      return const [];
+    }
+  }
 
-    for (final path in endpoints) {
-      try {
-        final response = await _dio.get<dynamic>(path);
-        final rawData = response.data;
-        if (rawData is! Map) {
-          errors.add('$path 返回了非 JSON 对象 (${rawData.runtimeType})');
-          continue;
-        }
-        final data = Map<String, dynamic>.from(rawData);
-        final user = data['user'] is Map
-            ? Map<String, dynamic>.from(data['user'] as Map)
-            : data;
-        final metadata = user['metadata'] is Map
-            ? Map<String, dynamic>.from(user['metadata'] as Map)
-            : const <String, dynamic>{};
-        final spec = user['spec'] is Map
-            ? Map<String, dynamic>.from(user['spec'] as Map)
-            : const <String, dynamic>{};
-        final rolesRaw = data['roles'];
-        final roles = rolesRaw is List
-            ? rolesRaw
-                  .map((e) {
-                    if (e is Map) {
-                      final rMeta = e['metadata'];
-                      if (rMeta is Map) {
-                        return rMeta['name']?.toString() ?? '';
-                      }
-                    }
-                    return e.toString();
-                  })
-                  .where((e) => e.isNotEmpty)
-                  .toList(growable: false)
-            : const <String>[];
+  Future<T> _guard<T>(Future<T> Function() action, String fallback) async {
+    try {
+      return await action();
+    } on HaloApiException {
+      rethrow;
+    } on DioException catch (error) {
+      throw mapDioException(error, fallback: fallback);
+    }
+  }
 
-        return config.copyWith(
-          username: metadata['name']?.toString(),
-          displayName: spec['displayName']?.toString(),
-          avatar: spec['avatar']?.toString(),
-          roles: roles,
-        );
-      } on DioException catch (e) {
-        final mapped = _mapError(e, fallback: '获取当前用户信息失败');
-        errors.add('$path -> $mapped');
-        // 401 means invalid/expired token; no need to retry other user endpoints
-        if (e.response?.statusCode == 401) {
-          throw mapped;
+  Future<Map<String, dynamic>> _getMap(
+    String path, {
+    Map<String, dynamic>? query,
+    String fallback = '请求失败',
+  }) async {
+    final response = await _dio.get<dynamic>(path, queryParameters: query);
+    final data = response.data;
+    if (data is Map) return jsonMap(data);
+    throw HaloApiException('$fallback：服务器返回了无法识别的数据');
+  }
+
+  @override
+  Future<HaloSession> fetchCurrentUser() {
+    return _guard(() async {
+      final data = await _getMap(
+        '/apis/api.console.halo.run/v1alpha1/users/-',
+        fallback: '获取当前用户信息失败',
+      );
+      final user = data['user'] is Map ? jsonMap(data['user']) : data;
+      final metadata = jsonMap(user['metadata']);
+      final spec = jsonMap(user['spec']);
+      final roles = <String>{};
+      for (final source in [data['roles'], user['roles'], spec['roles']]) {
+        if (source is! List) continue;
+        for (final item in source) {
+          if (item is Map) {
+            final name = jsonString(jsonMap(item['metadata'])['name']);
+            if (name != null) roles.add(name);
+          } else {
+            final name = jsonString(item);
+            if (name != null) roles.add(name);
+          }
         }
       }
-    }
-
-    throw HaloApiException(
-      '获取当前用户信息失败：\n${errors.join('\n')}',
-    );
+      return config.copyWith(
+        username: jsonString(metadata['name']),
+        displayName: jsonString(spec['displayName']),
+        avatar: jsonString(spec['avatar']),
+        roles: roles.toList(growable: false),
+      );
+    }, '获取当前用户信息失败');
   }
 
-  Future<List<HaloPostSummary>> fetchPosts({
-    int page = 1,
-    int size = 30,
-  }) async {
-    try {
-      final response = await _dio.get<Map<String, dynamic>>(
-        '/apis/api.console.halo.run/v1alpha1/posts',
-        queryParameters: {'page': page, 'size': size},
+  @override
+  Future<HaloDashboardStats> fetchStats() {
+    return _guard(() async {
+      final data = await _getMap(
+        '/apis/api.console.halo.run/v1alpha1/stats',
+        fallback: '获取站点统计失败',
       );
-      final items = response.data?['items'];
-      if (items is! List) return const [];
-      return items
-          .whereType<Map>()
-          .map(
-            (item) => HaloPostSummary.fromListedPostJson(
-              Map<String, dynamic>.from(item),
-            ),
-          )
-          .where((post) => post.name.isNotEmpty)
+      return HaloDashboardStats.fromJson(data);
+    }, '获取站点统计失败');
+  }
+
+  @override
+  Future<HaloCommentStatusCounts> fetchCommentStatusCounts() {
+    return _guard(() async {
+      final data = await _getMap(
+        '/apis/api.console.halo.run/v1alpha1/comments/stats',
+        fallback: '获取评论统计失败',
+      );
+      return HaloCommentStatusCounts.fromJson(data);
+    }, '获取评论统计失败');
+  }
+
+  @override
+  Future<List<HaloCommentSummary>> fetchRecentComments({int size = 5}) {
+    return _guard(() async {
+      final data = await _getMap(
+        '/apis/api.console.halo.run/v1alpha1/comments',
+        query: {'page': 1, 'size': size},
+        fallback: '获取近期评论失败',
+      );
+      return jsonMapList(data['items'])
+          .map(HaloCommentSummary.fromJson)
+          .where((comment) => comment.name.isNotEmpty)
           .toList(growable: false);
-    } on DioException catch (e) {
-      throw _mapError(e, fallback: '获取文章列表失败');
-    }
+    }, '获取近期评论失败');
   }
 
-  Future<HaloPostContent> fetchPostHeadContent(String postName) async {
-    try {
-      final response = await _dio.get<Map<String, dynamic>>(
-        '/apis/api.console.halo.run/v1alpha1/posts/$postName/head-content',
+  Future<List<Map<String, dynamic>>> _fetchAllPages(String path) async {
+    const size = 100;
+    final items = <Map<String, dynamic>>[];
+    for (var page = 1; page <= 100; page++) {
+      final data = await _getMap(
+        path,
+        query: {'page': page, 'size': size},
+        fallback: '获取列表失败',
       );
-      return HaloPostContent.fromJson(response.data ?? const {});
-    } on DioException catch (e) {
-      throw _mapError(e, fallback: '读取文章正文快照失败');
+      final pageItems = jsonMapList(data['items']);
+      items.addAll(pageItems);
+      final total = jsonInt(data['total']);
+      final explicitNext = data['hasNext'];
+      final hasNext = explicitNext is bool
+          ? explicitNext
+          : total != null
+          ? page * size < total
+          : pageItems.length >= size;
+      if (!hasNext || pageItems.isEmpty) break;
     }
+    return items;
   }
 
-  Future<HaloPostSummary> createTestDraftPost({
-    String? title,
-    String? initialHtml,
-  }) async {
-    final now = DateTime.now();
-    final slug = 'minihalo-proto-${now.millisecondsSinceEpoch}';
-    final resolvedTitle =
-        title ??
-        'MiniHalo 原型测试 ${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')} '
-            '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
-    final html =
-        initialHtml ??
-        '''
-<h2>MiniHalo 混合编辑器原型测试</h2>
-<p>这是一篇用于验证 Flutter 原生工具栏与 Halo 2.28.1 WebView Tiptap 编辑器联动的测试草稿。</p>
-<blockquote><p>试试将光标移到这段引用中，观察底部原生工具栏是否自动高亮“引用”按钮。</p></blockquote>
-<div class="dp-callout" data-dp-callout="true" data-color="#4a86e8" data-icon="info" data-title="Note" style="--dp-callout-color: #4a86e8;"><p>这是一个 Diaspora 提示框区块（<code>dpCallout</code>），可在移动端直接编辑正文与样式设置。</p></div>
-<p>继续测试无序列表、加粗、斜体，以及通过底部“＋ 区块”插入更多第三方插件区块。</p>
-''';
+  @override
+  Future<List<HaloCategory>> fetchCategories() {
+    return _guard(() async {
+      final items = await _fetchAllPages(
+        '/apis/content.halo.run/v1alpha1/categories',
+      );
+      return items
+          .map(HaloCategory.fromJson)
+          .where((category) => category.name.isNotEmpty)
+          .toList(growable: false);
+    }, '获取分类失败');
+  }
 
-    try {
-      final response = await _dio.post<Map<String, dynamic>>(
+  @override
+  Future<List<HaloTag>> fetchTags() {
+    return _guard(() async {
+      final items = await _fetchAllPages(
+        '/apis/content.halo.run/v1alpha1/tags',
+      );
+      return items
+          .map(HaloTag.fromJson)
+          .where((tag) => tag.name.isNotEmpty)
+          .toList(growable: false);
+    }, '获取标签失败');
+  }
+
+  static Map<String, dynamic> buildPostListParams(PostQuery query) {
+    final isRecycle = query.status == PostStatusFilter.recycleBin;
+    final params = <String, dynamic>{
+      'page': query.page,
+      'size': query.size,
+      'sort': query.sort.queryValue,
+      'labelSelector': isRecycle
+          ? 'content.halo.run/deleted=true'
+          : 'content.halo.run/deleted=false',
+    };
+    final keyword = query.keyword.trim();
+    if (keyword.isNotEmpty) params['keyword'] = keyword;
+    if (query.categoryName?.isNotEmpty == true) {
+      params['categoryWithChildren'] = query.categoryName;
+    }
+    switch (query.status) {
+      case PostStatusFilter.published:
+      case PostStatusFilter.withUnpublishedChanges:
+        params['publishPhase'] = 'PUBLISHED';
+      case PostStatusFilter.draft:
+        params['publishPhase'] = 'DRAFT';
+      case PostStatusFilter.all:
+      case PostStatusFilter.recycleBin:
+        break;
+    }
+    return params;
+  }
+
+  @override
+  Future<HaloPostPage> fetchPosts(PostQuery query) {
+    return _guard(() async {
+      final data = await _getMap(
+        '/apis/api.console.halo.run/v1alpha1/posts',
+        query: buildPostListParams(query),
+        fallback: '获取文章列表失败',
+      );
+      return HaloPostPage.fromJson(
+        data,
+        requestedPage: query.page,
+        requestedSize: query.size,
+      );
+    }, '获取文章列表失败');
+  }
+
+  @override
+  Future<HaloPostSummary?> fetchPostByName(String name) {
+    return _guard(() async {
+      final data = await _getMap(
+        '/apis/api.console.halo.run/v1alpha1/posts',
+        query: {'page': 1, 'size': 5, 'fieldSelector': 'metadata.name==$name'},
+        fallback: '获取文章信息失败',
+      );
+      final page = HaloPostPage.fromJson(
+        data,
+        requestedPage: 1,
+        requestedSize: 5,
+      );
+      for (final post in page.items) {
+        if (post.name == name) return post;
+      }
+      return null;
+    }, '获取文章信息失败');
+  }
+
+  @override
+  Future<HaloPostContent> fetchPostHeadContent(String name) {
+    return _guard(() async {
+      final data = await _getMap(
+        '/apis/api.console.halo.run/v1alpha1/posts/$name/head-content',
+        fallback: '读取文章正文快照失败',
+      );
+      return HaloPostContent.fromJson(data);
+    }, '读取文章正文快照失败');
+  }
+
+  @override
+  Future<HaloPostSummary> createDraft({String? title}) {
+    return _guard(() async {
+      final now = DateTime.now();
+      final resolvedTitle = title?.trim().isNotEmpty == true
+          ? title!.trim()
+          : '无标题文章';
+      final slug = 'post-${now.millisecondsSinceEpoch}';
+      final html = '<p></p>';
+      final response = await _dio.post<dynamic>(
         '/apis/api.console.halo.run/v1alpha1/posts',
         data: {
           'post': {
@@ -245,28 +366,30 @@ class HaloApiService {
               'excerpt': {'autoGenerate': true, 'raw': ''},
             },
           },
-          'content': {
-            'raw': html,
-            'content': html,
-            'rawType': 'HTML',
-          },
+          'content': {'raw': html, 'content': html, 'rawType': 'HTML'},
         },
       );
-      final data = response.data ?? const {};
-      return HaloPostSummary.fromListedPostJson(data);
-    } on DioException catch (e) {
-      throw _mapError(e, fallback: '创建测试草稿失败');
-    }
+      final data = response.data;
+      if (data is! Map) {
+        throw const HaloApiException('创建草稿成功，但服务器返回了无法识别的数据');
+      }
+      final parsed = HaloPostSummary.fromListedPostJson(jsonMap(data));
+      if (parsed.name.isEmpty) {
+        throw const HaloApiException('创建草稿成功，但服务器未返回文章标识');
+      }
+      return parsed;
+    }, '创建草稿失败');
   }
 
+  @override
   Future<HaloPostContent> saveDraftContent({
     required String postName,
     required String htmlContent,
     String? rawContent,
     String? rawType,
     String? snapshotName,
-  }) async {
-    try {
+  }) {
+    return _guard(() async {
       final current = snapshotName == null
           ? await fetchPostHeadContent(postName)
           : null;
@@ -274,8 +397,7 @@ class HaloApiService {
       final effectiveRawType = (rawType != null && rawType.isNotEmpty)
           ? rawType
           : (current?.rawType ?? 'HTML');
-
-      final response = await _dio.put<Map<String, dynamic>>(
+      final response = await _dio.put<dynamic>(
         '/apis/api.console.halo.run/v1alpha1/posts/$postName/content',
         data: {
           'raw': rawContent ?? htmlContent,
@@ -285,47 +407,117 @@ class HaloApiService {
             'snapshotName': effectiveSnapshot,
         },
       );
-      final data = response.data;
-      if (data != null && data.isNotEmpty) {
-        return HaloPostContent.fromJson(data);
+      final saved = response.data;
+      if (saved is Map && saved.isNotEmpty) {
+        return HaloPostContent.fromJson(jsonMap(saved));
       }
       return await fetchPostHeadContent(postName);
-    } on DioException catch (e) {
-      throw _mapError(e, fallback: '保存草稿回写 Halo 失败');
-    }
+    }, '保存草稿失败');
   }
 
-  HaloApiException _mapError(DioException e, {required String fallback}) {
-    final status = e.response?.statusCode;
-    final data = e.response?.data;
+  @override
+  Future<void> publishPost(String name, {String? headSnapshot}) {
+    return _guard(() async {
+      await _dio.put<dynamic>(
+        '/apis/api.console.halo.run/v1alpha1/posts/$name/publish',
+        queryParameters: headSnapshot?.isNotEmpty == true
+            ? {'headSnapshot': headSnapshot}
+            : null,
+      );
+    }, '发布文章失败');
+  }
+
+  @override
+  Future<void> unpublishPost(String name) {
+    return _guard(() async {
+      await _dio.put<dynamic>(
+        '/apis/api.console.halo.run/v1alpha1/posts/$name/unpublish',
+      );
+    }, '取消发布失败');
+  }
+
+  @override
+  Future<void> recyclePost(String name) {
+    return _guard(() async {
+      await _dio.put<dynamic>(
+        '/apis/api.console.halo.run/v1alpha1/posts/$name/recycle',
+      );
+    }, '移入回收站失败');
+  }
+
+  @override
+  Future<void> restorePost(String name) {
+    return _guard(() async {
+      final post = await _getMap(
+        '/apis/content.halo.run/v1alpha1/posts/$name',
+        fallback: '读取回收站文章失败',
+      );
+      final content = await fetchPostHeadContent(name);
+      final updatedPost = Map<String, dynamic>.from(post);
+      final spec = Map<String, dynamic>.from(jsonMap(post['spec']));
+      spec['deleted'] = false;
+      updatedPost['spec'] = spec;
+      await _dio.put<dynamic>(
+        '/apis/api.console.halo.run/v1alpha1/posts/$name',
+        data: {
+          'post': updatedPost,
+          'content': {
+            'raw': content.raw,
+            'content': content.content,
+            'rawType': content.rawType,
+          },
+        },
+      );
+    }, '恢复文章失败');
+  }
+
+  @override
+  Future<void> deletePostPermanently(String name) {
+    return _guard(() async {
+      await _dio.delete<dynamic>('/apis/content.halo.run/v1alpha1/posts/$name');
+    }, '彻底删除文章失败');
+  }
+
+  static HaloApiException mapDioException(
+    DioException error, {
+    required String fallback,
+  }) {
+    final status = error.response?.statusCode;
+    final data = error.response?.data;
     String? detail;
     if (data is Map) {
       detail =
-          data['detail']?.toString() ??
-          data['title']?.toString() ??
-          data['message']?.toString();
-    } else if (data is String && data.trim().isNotEmpty) {
-      detail = data.trim().length > 160
-          ? '${data.trim().substring(0, 160)}…'
-          : data.trim();
+          jsonString(data['detail']) ??
+          jsonString(data['title']) ??
+          jsonString(data['message']);
+    } else if (data is String) {
+      final value = data.trim();
+      if (value.isNotEmpty) {
+        detail = value.length > 160 ? '${value.substring(0, 160)}…' : value;
+      }
     }
-    if (status == 401) {
-      return HaloApiException(
-        detail ?? '认证已失效或凭证无效（401），请检查令牌是否正确/过期。',
-        statusCode: 401,
-      );
+
+    if (status != null) {
+      final message = switch (status) {
+        401 => '登录已过期，请重新登录',
+        403 => '当前账号没有此操作权限',
+        404 => '请求的内容不存在或已被删除',
+        409 => '文章已在其他地方更新，请刷新后重试',
+        >= 500 => 'Halo 服务暂时不可用，请稍后重试',
+        _ => detail ?? '$fallback（状态码 $status）',
+      };
+      return HaloApiException(message, statusCode: status);
     }
-    if (status == 403) {
-      return HaloApiException(
-        detail ?? '权限不足或 CSRF 校验未通过（403），请确认 PAT 权限范围包含文章与用户接口。',
-        statusCode: 403,
-      );
-    }
-    final typeLabel = e.type.name;
-    final msg = detail ?? e.message ?? fallback;
-    return HaloApiException(
-      status != null ? '$msg ($typeLabel)' : '$msg [$typeLabel]',
-      statusCode: status,
-    );
+
+    final message = switch (error.type) {
+      DioExceptionType.connectionTimeout ||
+      DioExceptionType.sendTimeout ||
+      DioExceptionType.receiveTimeout => '请求超时，请检查网络后重试',
+      DioExceptionType.connectionError => '无法连接站点，请检查网络和站点地址',
+      DioExceptionType.badCertificate => '站点证书校验失败',
+      DioExceptionType.cancel => '请求已取消',
+      _ => detail ?? fallback,
+    };
+    return HaloApiException(message);
   }
 }

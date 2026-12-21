@@ -218,3 +218,92 @@ html.minihalo-stripped ::-webkit-scrollbar-thumb {
   background: rgba(0, 0, 0, 0.16);
   border-radius: 3px;
 }
+
+/* Dark mode follows the native Flutter theme. html.dark also activates Halo's
+ * own dark tokens inside teleported modals; minihalo-dark scopes canvas rules
+ * so the stripped editor never shows a bright white sheet. */
+html.minihalo-stripped.minihalo-dark {
+  color-scheme: dark;
+  --minihalo-canvas: #131417;
+  --minihalo-surface: #1c1d21;
+  --minihalo-text: #e5e2df;
+  --minihalo-muted: #a9a6a3;
+  --minihalo-outline: rgba(255, 255, 255, 0.14);
+}
+
+html.minihalo-stripped.minihalo-dark,
+html.minihalo-stripped.minihalo-dark body {
+  background: var(--minihalo-canvas) !important;
+  color: var(--minihalo-text) !important;
+}
+
+html.minihalo-stripped.minihalo-dark .layout-content,
+html.minihalo-stripped.minihalo-dark main,
+html.minihalo-stripped.minihalo-dark .content-wrapper,
+html.minihalo-stripped.minihalo-dark .editor-wrapper,
+html.minihalo-stripped.minihalo-dark .editor-container,
+html.minihalo-stripped.minihalo-dark .halo-rich-text-editor {
+  background: var(--minihalo-canvas) !important;
+  color: var(--minihalo-text) !important;
+}
+
+html.minihalo-stripped.minihalo-dark .ProseMirror {
+  color: var(--minihalo-text) !important;
+  caret-color: #a8c7fa !important;
+}
+
+html.minihalo-stripped.minihalo-dark .ProseMirror a {
+  color: #a8c7fa !important;
+  text-decoration-color: rgba(168, 199, 250, 0.55) !important;
+}
+
+html.minihalo-stripped.minihalo-dark .ProseMirror blockquote {
+  border-left-color: rgba(168, 199, 250, 0.55) !important;
+  color: #c9c6c3 !important;
+}
+
+html.minihalo-stripped.minihalo-dark .ProseMirror code,
+html.minihalo-stripped.minihalo-dark .ProseMirror pre {
+  background: #22242a !important;
+  color: #e8e6e3 !important;
+}
+
+html.minihalo-stripped.minihalo-dark .ProseMirror mark {
+  background: rgba(255, 213, 79, 0.32) !important;
+  color: #fff3c4 !important;
+}
+
+html.minihalo-stripped.minihalo-dark .ProseMirror table,
+html.minihalo-stripped.minihalo-dark .ProseMirror th,
+html.minihalo-stripped.minihalo-dark .ProseMirror td {
+  border-color: var(--minihalo-outline) !important;
+}
+
+html.minihalo-stripped.minihalo-dark input.editor-title,
+html.minihalo-stripped.minihalo-dark textarea.editor-title,
+html.minihalo-stripped.minihalo-dark input[placeholder*="标题"],
+html.minihalo-stripped.minihalo-dark textarea[placeholder*="标题"] {
+  background: var(--minihalo-canvas) !important;
+  color: var(--minihalo-text) !important;
+  caret-color: #a8c7fa !important;
+}
+
+html.minihalo-stripped.minihalo-dark input::placeholder,
+html.minihalo-stripped.minihalo-dark textarea::placeholder {
+  color: rgba(229, 226, 223, 0.45) !important;
+}
+
+html.minihalo-stripped.minihalo-dark .modal-wrapper .modal-content,
+html.minihalo-stripped.minihalo-dark .modal-wrapper .modal-body {
+  background: var(--minihalo-surface) !important;
+  color: var(--minihalo-text) !important;
+}
+
+html.minihalo-stripped.minihalo-dark .modal-wrapper .modal-footer {
+  background: var(--minihalo-surface) !important;
+  border-top-color: var(--minihalo-outline) !important;
+}
+
+html.minihalo-stripped.minihalo-dark ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.22);
+}
