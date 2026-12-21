@@ -101,17 +101,18 @@
     state.dark = !!enabled;
     var html = document.documentElement;
     if (!html) return;
-    if (state.dark) {
-      html.classList.add('dark');
-      html.classList.add('minihalo-dark');
-      if (html.style) html.style.colorScheme = 'dark';
-    } else {
-      html.classList.remove('minihalo-dark');
-      // Only remove Halo's dark class when MiniHalo owns the dark state.
-      if (window.__MINIHALO_DARK_OWNED__ !== false) {
-        html.classList.remove('dark');
-      }
-      if (html.style) html.style.removeProperty('color-scheme');
+    var theme = state.dark ? 'dark' : 'light';
+
+    // Halo 2.28 drives its design tokens (including --ui-color-surface used by
+    // .editor-main and ProseMirror content) from html[data-theme]. The .dark
+    // class is kept only for older Halo releases and legacy plugin styles.
+    html.dataset.theme = theme;
+    html.classList.toggle('minihalo-dark', state.dark);
+    html.classList.toggle('dark', state.dark);
+    if (html.style) html.style.colorScheme = theme;
+
+    if (window.visualViewport && state.stripped) {
+      markDynamicConsoleChrome();
     }
   }
 
@@ -534,6 +535,7 @@
 
     state.pmEl = pmEl;
     applyStrippedMode(state.stripped);
+    applyDarkMode(state.dark);
 
     var notes = [];
     var ttResult = probeTiptapEditor(pmEl);

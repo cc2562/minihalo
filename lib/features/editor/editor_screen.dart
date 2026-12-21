@@ -15,6 +15,7 @@ import '../../services/halo_api.dart';
 import '../../widgets/app_feedback.dart';
 import '../../widgets/segmented_list.dart';
 import '../../widgets/state_views.dart';
+import 'editor_theme.dart';
 import 'widgets/diagnostic_sheet.dart';
 import 'widgets/editor_toolbar.dart';
 import 'widgets/link_editor_sheet.dart';
@@ -117,20 +118,9 @@ class _EditorScreenState extends State<EditorScreen> {
       '${widget.session.siteUrl}/console/posts/editor?name=${Uri.encodeComponent(widget.post.name)}';
 
   UnmodifiableListView<UserScript> _buildUserScripts() {
-    final early = StringBuffer(
-      'if (document.documentElement) { '
-      'document.documentElement.classList.add("minihalo-stripped");',
-    );
-    if (_lastDark) {
-      early.write(
-        'document.documentElement.classList.add("dark", "minihalo-dark"); '
-        'document.documentElement.style.colorScheme = "dark";',
-      );
-    }
-    early.write('}');
     return UnmodifiableListView([
       UserScript(
-        source: early.toString(),
+        source: buildEditorThemeBootstrapScript(dark: _lastDark),
         injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
         forMainFrameOnly: true,
       ),
