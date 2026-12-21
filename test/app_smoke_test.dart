@@ -158,6 +158,23 @@ class _SmokeApi extends StubHaloApi {
     int page = 1,
     int size = 50,
   }) async {
+    if (commentName == 'comment-1') {
+      return HaloReplyPage(
+        items: [
+          HaloReply(
+            name: 'reply-1',
+            authorName: '站长',
+            content: '谢谢你的分享',
+            createdAt: DateTime.now().subtract(const Duration(minutes: 10)),
+            approved: true,
+          ),
+        ],
+        total: 1,
+        page: page,
+        size: size,
+        hasNext: false,
+      );
+    }
     return HaloReplyPage(
       items: const [],
       total: 0,
@@ -374,6 +391,11 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('评论详情'), findsOneWidget);
     expect(find.textContaining('回复 读者甲'), findsOneWidget);
+    expect(find.text('谢谢你的分享'), findsOneWidget);
+    expect(
+      tester.getSize(find.byKey(const ValueKey('comment-reply-reply-1'))).width,
+      320,
+    );
     await tester.tap(find.byTooltip('关闭'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
@@ -404,11 +426,32 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
 
-    await tester.tap(find.byTooltip('列表视图'));
+    await tester.tap(find.byIcon(Icons.view_list_rounded));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(tester.takeException(), isNull);
     expect(find.textContaining('文章插图 · 本地存储'), findsOneWidget);
+
+    await tester.longPress(find.text('Halo 使用手册.pdf'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(tester.takeException(), isNull);
+    expect(find.text('已选择 1 项'), findsOneWidget);
+    expect(find.text('复制链接'), findsOneWidget);
+    expect(find.text('移动分组'), findsWidgets);
+    expect(find.text('删除'), findsOneWidget);
+
+    await tester.tap(find.text('全选'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.text('已选择 2 项'), findsOneWidget);
+    expect(find.text('取消全选'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('退出多选'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byTooltip('退出多选'), findsNothing);
+    expect(find.text('上传'), findsOneWidget);
 
     await tester.tap(find.text('上传'));
     await tester.pump();

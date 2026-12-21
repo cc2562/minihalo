@@ -34,6 +34,75 @@ class AppLoadingView extends StatelessWidget {
   }
 }
 
+/// Compact M3E morphing loader for buttons, list footers and inline states.
+class AppInlineLoader extends StatelessWidget {
+  const AppInlineLoader({super.key, this.size = 20, this.color});
+
+  final double size;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: FittedBox(
+        fit: BoxFit.contain,
+        child: M3ELoadingIndicator(
+          size: 24,
+          color: color,
+          semanticLabel: '加载中',
+        ),
+      ),
+    );
+  }
+}
+
+/// M3E expressive wavy progress bar used for page, WebView and upload progress.
+class AppLinearLoader extends StatelessWidget {
+  const AppLinearLoader({super.key, this.value, this.color});
+
+  final double? value;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    return M3EProgressIndicator.linearWavy(
+      value: value,
+      linearSize: M3EProgressIndicatorSize.s,
+      color: color,
+    );
+  }
+}
+
+/// Pull-to-refresh wrapper using the M3E morphing refresh indicator.
+class AppRefreshIndicator extends StatelessWidget {
+  const AppRefreshIndicator({
+    super.key,
+    required this.onRefresh,
+    required this.child,
+    this.showIndicator = true,
+  });
+
+  final RefreshCallback onRefresh;
+  final Widget child;
+
+  /// When false, pull-to-refresh keeps working without drawing the circular
+  /// indicator, for screens that already show an M3E wavy progress bar.
+  final bool showIndicator;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!showIndicator) {
+      return M3ERefreshIndicator.noSpinner(onRefresh: onRefresh, child: child);
+    }
+    // The default expressive variant uses a transparent container, which only
+    // leaves a floating shadow on our surfaces. The contained variant provides
+    // the themed primaryContainer background behind the morphing indicator.
+    return M3ERefreshIndicator.contained(onRefresh: onRefresh, child: child);
+  }
+}
+
 class AppErrorView extends StatelessWidget {
   const AppErrorView({
     super.key,

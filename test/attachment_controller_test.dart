@@ -190,6 +190,47 @@ void main() {
     await _waitFor(() => !controller.loading, reason: '删除分组后恢复列表');
   });
 
+  test('批量移动与批量删除返回成功数量并刷新列表', () async {
+    final api = FakePhase2Api(
+      attachments: [
+        for (var i = 0; i < 5; i++) _attachment(i, group: 'covers'),
+      ],
+      groups: const [
+        HaloAttachmentGroup(name: 'covers', displayName: '封面'),
+        HaloAttachmentGroup(name: 'other', displayName: '其他'),
+      ],
+    );
+    final controller = AttachmentController(api: api);
+    addTearDown(controller.dispose);
+    await controller.ensureLoaded();
+    final targets = api.attachments.take(2).toList(growable: false);
+
+    final moved = await controller.moveAttachments(targets, 'other');
+    expect(moved.succeeded, 2);
+    expect(moved.failed, 0);
+    expect(
+      api.attachments
+          .where((item) => targets.any((target) => target.name == item.name))
+          .every((item) => item.groupName == 'other'),
+      isTrue,
+    );
+
+    final deleted = await controller.deleteAttachments(targets);
+    expect(deleted.succeeded, 2);
+    expect(deleted.failed, 0);
+    expect(
+      controller.attachments.where(
+        (item) => targets.any((target) => target.name == item.name),
+      ),
+      isEmpty,
+    );
+    await _waitFor(
+      () => !controller.loading && !controller.refreshing,
+      reason: '批量删除后刷新',
+    );
+    expect(controller.attachments.length, 3);
+  });
+
   test('上传附件转发流与进度，并调度列表刷新', () async {
     final api = FakePhase2Api(
       attachments: [_attachment(1)],

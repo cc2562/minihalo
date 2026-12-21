@@ -1,7 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../controllers/attachment_controller.dart';
 import '../../../models/halo_attachment.dart';
@@ -10,6 +9,8 @@ import '../../../utils/formatters.dart';
 import '../../../widgets/app_feedback.dart';
 import '../../../widgets/halo_image.dart';
 import '../../../widgets/segmented_list.dart';
+import '../../../widgets/state_views.dart';
+import '../../browser/in_app_browser_screen.dart';
 
 class AttachmentDetailSheet extends StatefulWidget {
   const AttachmentDetailSheet({
@@ -83,21 +84,17 @@ class _AttachmentDetailSheetState extends State<AttachmentDetailSheet> {
   }
 
   Future<void> _openExternal() async {
-    final uri = Uri.tryParse(_fullUrl ?? '');
-    if (uri == null || _fullUrl == null) {
+    final url = _fullUrl;
+    if (url == null) {
       showAppSnack(context, '该附件没有可访问的永久链接', isError: true);
       return;
     }
-    try {
-      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
-      if (!opened && mounted) {
-        showAppSnack(context, '无法打开链接，请检查是否已安装浏览器。', isError: true);
-      }
-    } catch (_) {
-      if (mounted) {
-        showAppSnack(context, '无法打开链接，请检查是否已安装浏览器。', isError: true);
-      }
-    }
+    await openInAppBrowser(
+      context,
+      url: url,
+      baseUrl: widget.session.siteUrl,
+      title: _attachment.displayName,
+    );
   }
 
   void _openFullscreen() {
@@ -295,11 +292,7 @@ class _AttachmentDetailSheetState extends State<AttachmentDetailSheet> {
                     if (_busy)
                       const Padding(
                         padding: EdgeInsets.symmetric(horizontal: 10),
-                        child: SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
+                        child: AppInlineLoader(size: 18),
                       ),
                     IconButton(
                       tooltip: '关闭',

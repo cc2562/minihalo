@@ -1591,6 +1591,33 @@
           ok = clickDomButtonByLabel([/^图片$/, /插入图片/, /^image$/i]);
           if (ok) usedLayer = 'domProxy';
         }
+      } else if (command === 'slash') {
+        // Insert a literal "/" at the cursor/selection so Halo's suggestion
+        // plugin (char "/") can open the slash-command menu when applicable.
+        if (ed) {
+          try {
+            focusEditor();
+            ok = ed.chain().focus().insertContent('/').run();
+            if (ok) usedLayer = 'tiptap';
+          } catch (slashErr) {
+            ok = false;
+          }
+        }
+        if (!ok && view) {
+          try {
+            var slashSel = view.state.selection;
+            view.dispatch(
+              view.state.tr
+                .insertText('/', slashSel.from, slashSel.to)
+                .scrollIntoView()
+            );
+            view.focus();
+            ok = true;
+            usedLayer = 'proseMirror';
+          } catch (slashErr2) {
+            ok = false;
+          }
+        }
       } else if (command === 'insertNode' && payload.nodeName) {
         if (ed && ed.commands && payload.nodeName === 'dpCallout' && ed.commands.setDpCallout) {
           ok = ed.chain().focus().setDpCallout({}).run();

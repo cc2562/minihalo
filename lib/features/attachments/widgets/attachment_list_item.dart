@@ -4,6 +4,7 @@ import '../../../models/halo_attachment.dart';
 import '../../../models/halo_session.dart';
 import '../../../utils/formatters.dart';
 import '../../../widgets/halo_image.dart';
+import '../../../widgets/state_views.dart';
 
 class AttachmentListItem extends StatelessWidget {
   const AttachmentListItem({
@@ -13,6 +14,7 @@ class AttachmentListItem extends StatelessWidget {
     required this.groupLabel,
     required this.policyLabel,
     required this.busy,
+    this.selected = false,
   });
 
   final HaloAttachment attachment;
@@ -20,6 +22,7 @@ class AttachmentListItem extends StatelessWidget {
   final String groupLabel;
   final String policyLabel;
   final bool busy;
+  final bool selected;
 
   IconData get _fallbackIcon {
     if (attachment.isVideo) return Icons.videocam_outlined;
@@ -106,11 +109,9 @@ class AttachmentListItem extends StatelessWidget {
           ),
           const SizedBox(width: 6),
           if (busy)
-            const SizedBox(
-              width: 18,
-              height: 18,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
+            AppInlineLoader(size: 18)
+          else if (selected)
+            Icon(Icons.check_circle_rounded, size: 21, color: colors.primary)
           else
             Icon(
               Icons.chevron_right_rounded,

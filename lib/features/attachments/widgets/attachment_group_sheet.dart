@@ -139,11 +139,7 @@ class _AttachmentGroupSheetState extends State<AttachmentGroupSheet> {
                     FilledButton.tonalIcon(
                       onPressed: _creating ? null : _create,
                       icon: _creating
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
+                          ? AppInlineLoader(size: 16)
                           : const Icon(
                               Icons.create_new_folder_outlined,
                               size: 18,
@@ -209,13 +205,7 @@ class _AttachmentGroupSheetState extends State<AttachmentGroupSheet> {
                                       padding: EdgeInsets.symmetric(
                                         horizontal: 12,
                                       ),
-                                      child: SizedBox(
-                                        width: 17,
-                                        height: 17,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                        ),
-                                      ),
+                                      child: AppInlineLoader(size: 17),
                                     )
                                   else ...[
                                     IconButton(

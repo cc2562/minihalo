@@ -6,6 +6,20 @@ import 'package:material_ui/material_ui.dart' show ChangeNotifier;
 import '../models/halo_attachment.dart';
 import '../services/halo_api.dart';
 
+class AttachmentBatchResult {
+  const AttachmentBatchResult({
+    this.succeeded = 0,
+    this.failed = 0,
+    this.lastError,
+  });
+
+  final int succeeded;
+  final int failed;
+  final String? lastError;
+
+  bool get hasFailures => failed > 0;
+}
+
 class AttachmentController extends ChangeNotifier {
   AttachmentController({required this.api});
 
@@ -439,6 +453,87 @@ class AttachmentController extends ChangeNotifier {
       _notify();
       unawaited(refreshSilently());
     }
+  }
+
+  Future<AttachmentBatchResult> moveAttachments(
+    Iterable<HaloAttachment> items,
+    String? groupName,
+  ) async {
+    final list = items.toList(growable: false);
+    if (list.isEmpty) return const AttachmentBatchResult();
+    final names = list.map((item) => item.name).toSet();
+    _busyNames.addAll(names);
+    _notify();
+    var succeeded = 0;
+    var failed = 0;
+    String? lastError;
+    try {
+      for (final item in list) {
+        try {
+          await api.updateAttachment(
+            item.name,
+            groupName: groupName,
+            clearGroup: groupName == null,
+          );
+          succeeded++;
+        } catch (e) {
+          failed++;
+          lastError = e.toString();
+        }
+      }
+      if (!_disposed) {
+        await _reload(keepItems: _attachments.isNotEmpty);
+      }
+    } finally {
+      if (!_disposed) {
+        _busyNames.removeAll(names);
+        _notify();
+      }
+    }
+    return AttachmentBatchResult(
+      succeeded: succeeded,
+      failed: failed,
+      lastError: lastError,
+    );
+  }
+
+  Future<AttachmentBatchResult> deleteAttachments(
+    Iterable<HaloAttachment> items,
+  ) async {
+    final list = items.toList(growable: false);
+    if (list.isEmpty) return const AttachmentBatchResult();
+    final names = list.map((item) => item.name).toSet();
+    _busyNames.addAll(names);
+    _notify();
+    var succeeded = 0;
+    var failed = 0;
+    String? lastError;
+    try {
+      for (final item in list) {
+        try {
+          await api.deleteAttachment(item.name);
+          _dropLocally(item.name);
+          succeeded++;
+        } catch (e) {
+          failed++;
+          lastError = e.toString();
+        }
+      }
+      if (!_disposed) {
+        _notify();
+        await _reload(keepItems: _attachments.isNotEmpty);
+      }
+    } finally {
+      if (!_disposed) {
+        _busyNames.removeAll(names);
+        _notify();
+      }
+    }
+    return AttachmentBatchResult(
+      succeeded: succeeded,
+      failed: failed,
+      lastError: lastError,
+    );
   }
 
   Future<HaloAttachment?> uploadAttachment({

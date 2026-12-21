@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/app_controller.dart';
 import '../../models/halo_session.dart';
 import '../../services/halo_api_service.dart';
+import '../../widgets/state_views.dart';
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key, required this.controller});
@@ -157,11 +158,7 @@ class _AuthScreenState extends State<AuthScreen> {
                     onPressed: _connecting ? null : _openWebViewLogin,
                     label: Text(_connecting ? '正在连接…' : '连接到站点'),
                     icon: _connecting
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
+                        ? AppInlineLoader(size: 18)
                         : const Icon(Icons.login_rounded, size: 18),
                     size: M3EButtonSize.md,
                     style: M3EButtonStyle.filled,
@@ -338,7 +335,7 @@ class _WebViewLoginPageState extends State<_WebViewLoginPage> {
       body: Column(
         children: [
           if (_progress < 1 && _loadError == null)
-            LinearProgressIndicator(value: _progress > 0 ? _progress : null),
+            AppLinearLoader(value: _progress > 0 ? _progress : null),
           Expanded(
             child: Stack(
               children: [

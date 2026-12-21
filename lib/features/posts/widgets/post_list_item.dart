@@ -131,11 +131,7 @@ class PostListItem extends StatelessWidget {
                     if (busy)
                       const Padding(
                         padding: EdgeInsets.all(7),
-                        child: SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
+                        child: AppInlineLoader(size: 18),
                       )
                     else
                       IconButton(

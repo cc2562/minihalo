@@ -46,219 +46,237 @@ class NativeEditorToolbar extends StatelessWidget {
                 ),
                 padding: const EdgeInsets.fromLTRB(6, 5, 4, 5),
                 child: Row(
-              children: [
-                Expanded(
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    physics: const BouncingScrollPhysics(),
-                    child: Row(
-                      children: [
-                        _ToolbarButton(
-                          icon: Icons.undo_rounded,
-                          label: '撤销',
-                          enabled: enabled && state.canUndo,
-                          onTap: controller.undo,
-                        ),
-                        _ToolbarButton(
-                          icon: Icons.redo_rounded,
-                          label: '重做',
-                          enabled: enabled && state.canRedo,
-                          onTap: controller.redo,
-                        ),
-                        divider,
-                        _HeadingButton(
-                          level: state.headingLevel,
-                          enabled: enabled,
-                          onTap: () => _showHeadingSheet(context),
-                        ),
-                        _ToolbarButton(
-                          icon: Icons.format_quote_rounded,
-                          label: '引用',
-                          active: state.blockquote,
-                          enabled: enabled,
-                          onTap: controller.toggleBlockquote,
-                        ),
-                        _ToolbarButton(
-                          icon: Icons.image_outlined,
-                          label: '插入/上传图片',
-                          enabled: enabled,
-                          onTap: () => _execWithFeedback(
-                            context,
-                            controller.insertImage(),
-                          ),
-                        ),
-                        _ToolbarButton(
-                          icon: Icons.data_object_rounded,
-                          label: '代码块',
-                          active: state.codeBlock,
-                          enabled: enabled,
-                          onTap: controller.toggleCodeBlock,
-                        ),
-                        divider,
-                        _ToolbarButton(
-                          icon: Icons.format_bold_rounded,
-                          label: '加粗',
-                          active: state.bold,
-                          enabled: enabled,
-                          onTap: controller.toggleBold,
-                        ),
-                        _ToolbarButton(
-                          icon: Icons.format_italic_rounded,
-                          label: '斜体',
-                          active: state.italic,
-                          enabled: enabled,
-                          onTap: controller.toggleItalic,
-                        ),
-                        _ToolbarButton(
-                          icon: Icons.format_underlined_rounded,
-                          label: '下划线',
-                          active: state.underline,
-                          enabled: enabled,
-                          onTap: controller.toggleUnderline,
-                        ),
-                        _ToolbarButton(
-                          icon: Icons.strikethrough_s_rounded,
-                          label: '删除线',
-                          active: state.strike,
-                          enabled: enabled,
-                          onTap: controller.toggleStrike,
-                        ),
-                        if (marks.contains('highlight'))
-                          _ToolbarButton(
-                            icon: Icons.highlight_alt_rounded,
-                            label: '高亮',
-                            active: state.highlight,
-                            enabled: enabled,
-                            onTap: () => _execWithFeedback(
-                              context,
-                              controller.exec('highlight'),
+                  children: [
+                    Expanded(
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        physics: const BouncingScrollPhysics(),
+                        child: Row(
+                          children: [
+                            _ToolbarButton(
+                              icon: Icons.undo_rounded,
+                              label: '撤销',
+                              enabled: enabled && state.canUndo,
+                              onTap: controller.undo,
                             ),
-                          ),
-                        _ToolbarButton(
-                          icon: Icons.code_rounded,
-                          label: '行内代码',
-                          active: state.code,
-                          enabled: enabled,
-                          onTap: controller.toggleCode,
-                        ),
-                        divider,
-                        _ToolbarButton(
-                          icon: Icons.format_list_bulleted_rounded,
-                          label: '无序列表',
-                          active: state.bulletList,
-                          enabled: enabled,
-                          onTap: controller.toggleBulletList,
-                        ),
-                        _ToolbarButton(
-                          icon: Icons.format_list_numbered_rounded,
-                          label: '有序列表',
-                          active: state.orderedList,
-                          enabled: enabled,
-                          onTap: controller.toggleOrderedList,
-                        ),
-                        _ToolbarButton(
-                          icon: Icons.checklist_rounded,
-                          label: '任务列表',
-                          active: state.taskList,
-                          enabled: enabled,
-                          onTap: controller.toggleTaskList,
-                        ),
-                        divider,
-                        if (marks.contains('link'))
-                          _ToolbarButton(
-                            icon: Icons.link_rounded,
-                            label: state.linkHref.isNotEmpty ? '编辑链接' : '插入链接',
-                            active: state.linkHref.isNotEmpty,
-                            enabled: enabled,
-                            onTap: () {
-                              HapticFeedback.selectionClick();
-                              onEditLink();
-                            },
-                          ),
-                        if (marks.contains('subscript'))
-                          _ToolbarButton(
-                            icon: Icons.subscript_rounded,
-                            label: '下标',
-                            active: state.subscript,
-                            enabled: enabled,
-                            onTap: () => _execWithFeedback(
-                              context,
-                              controller.exec('subscript'),
+                            _ToolbarButton(
+                              icon: Icons.redo_rounded,
+                              label: '重做',
+                              enabled: enabled && state.canRedo,
+                              onTap: controller.redo,
                             ),
-                          ),
-                        if (marks.contains('superscript'))
-                          _ToolbarButton(
-                            icon: Icons.superscript_rounded,
-                            label: '上标',
-                            active: state.superscript,
-                            enabled: enabled,
-                            onTap: () => _execWithFeedback(
-                              context,
-                              controller.exec('superscript'),
-                            ),
-                          ),
-                        if (showAlign)
-                          _ToolbarButton(
-                            icon: _alignIcon(state.textAlign),
-                            label: '对齐方式',
-                            active: state.textAlign != 'left',
-                            enabled: enabled,
-                            onTap: () => _showAlignSheet(context),
-                          ),
-                        _ToolbarButton(
-                          icon: Icons.format_clear_rounded,
-                          label: '清除格式',
-                          enabled: enabled,
-                          onTap: () => _execWithFeedback(
-                            context,
-                            controller.exec('clearFormatting'),
-                          ),
-                        ),
-                        divider,
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          child: FilledButton.tonalIcon(
-                            onPressed: enabled
-                                ? () => _showBlocksSheet(context)
-                                : null,
-                            icon: const Icon(Icons.widgets_outlined, size: 17),
-                            label: Text(
-                              '区块',
-                              style: const TextStyle(fontSize: 12),
-                            ),
-                            style: FilledButton.styleFrom(
-                              visualDensity: VisualDensity.compact,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 11,
-                                vertical: 8,
+                            divider,
+                            _SlashButton(
+                              enabled: enabled,
+                              onTap: () => _execWithFeedback(
+                                context,
+                                controller.insertSlash(),
                               ),
                             ),
-                          ),
+                            _ToolbarButton(
+                              icon: Icons.format_quote_rounded,
+                              label: '引用',
+                              active: state.blockquote,
+                              enabled: enabled,
+                              onTap: controller.toggleBlockquote,
+                            ),
+                            _ToolbarButton(
+                              icon: Icons.image_outlined,
+                              label: '插入/上传图片',
+                              enabled: enabled,
+                              onTap: () => _execWithFeedback(
+                                context,
+                                controller.insertImage(),
+                              ),
+                            ),
+                            _ToolbarButton(
+                              icon: Icons.data_object_rounded,
+                              label: '代码块',
+                              active: state.codeBlock,
+                              enabled: enabled,
+                              onTap: controller.toggleCodeBlock,
+                            ),
+                            divider,
+                            _ToolbarButton(
+                              icon: Icons.format_bold_rounded,
+                              label: '加粗',
+                              active: state.bold,
+                              enabled: enabled,
+                              onTap: controller.toggleBold,
+                            ),
+                            _ToolbarButton(
+                              icon: Icons.format_italic_rounded,
+                              label: '斜体',
+                              active: state.italic,
+                              enabled: enabled,
+                              onTap: controller.toggleItalic,
+                            ),
+                            _ToolbarButton(
+                              icon: Icons.format_underlined_rounded,
+                              label: '下划线',
+                              active: state.underline,
+                              enabled: enabled,
+                              onTap: controller.toggleUnderline,
+                            ),
+                            _ToolbarButton(
+                              icon: Icons.strikethrough_s_rounded,
+                              label: '删除线',
+                              active: state.strike,
+                              enabled: enabled,
+                              onTap: controller.toggleStrike,
+                            ),
+                            if (marks.contains('highlight'))
+                              _ToolbarButton(
+                                icon: Icons.highlight_alt_rounded,
+                                label: '高亮',
+                                active: state.highlight,
+                                enabled: enabled,
+                                onTap: () => _execWithFeedback(
+                                  context,
+                                  controller.exec('highlight'),
+                                ),
+                              ),
+                            _ToolbarButton(
+                              icon: Icons.code_rounded,
+                              label: '行内代码',
+                              active: state.code,
+                              enabled: enabled,
+                              onTap: controller.toggleCode,
+                            ),
+                            _HeadingButton(
+                              level: state.headingLevel,
+                              enabled: enabled,
+                              onTap: () => _showHeadingSheet(context),
+                            ),
+                            divider,
+                            _ToolbarButton(
+                              icon: Icons.format_list_bulleted_rounded,
+                              label: '无序列表',
+                              active: state.bulletList,
+                              enabled: enabled,
+                              onTap: controller.toggleBulletList,
+                            ),
+                            _ToolbarButton(
+                              icon: Icons.format_list_numbered_rounded,
+                              label: '有序列表',
+                              active: state.orderedList,
+                              enabled: enabled,
+                              onTap: controller.toggleOrderedList,
+                            ),
+                            _ToolbarButton(
+                              icon: Icons.checklist_rounded,
+                              label: '任务列表',
+                              active: state.taskList,
+                              enabled: enabled,
+                              onTap: controller.toggleTaskList,
+                            ),
+                            divider,
+                            if (marks.contains('link'))
+                              _ToolbarButton(
+                                icon: Icons.link_rounded,
+                                label: state.linkHref.isNotEmpty
+                                    ? '编辑链接'
+                                    : '插入链接',
+                                active: state.linkHref.isNotEmpty,
+                                enabled: enabled,
+                                onTap: () {
+                                  HapticFeedback.selectionClick();
+                                  onEditLink();
+                                },
+                              ),
+                            if (marks.contains('subscript'))
+                              _ToolbarButton(
+                                icon: Icons.subscript_rounded,
+                                label: '下标',
+                                active: state.subscript,
+                                enabled: enabled,
+                                onTap: () => _execWithFeedback(
+                                  context,
+                                  controller.exec('subscript'),
+                                ),
+                              ),
+                            if (marks.contains('superscript'))
+                              _ToolbarButton(
+                                icon: Icons.superscript_rounded,
+                                label: '上标',
+                                active: state.superscript,
+                                enabled: enabled,
+                                onTap: () => _execWithFeedback(
+                                  context,
+                                  controller.exec('superscript'),
+                                ),
+                              ),
+                            if (showAlign)
+                              _ToolbarButton(
+                                icon: _alignIcon(state.textAlign),
+                                label: '对齐方式',
+                                active: state.textAlign != 'left',
+                                enabled: enabled,
+                                onTap: () => _showAlignSheet(context),
+                              ),
+                            _ToolbarButton(
+                              icon: Icons.format_clear_rounded,
+                              label: '清除格式',
+                              enabled: enabled,
+                              onTap: () => _execWithFeedback(
+                                context,
+                                controller.exec('clearFormatting'),
+                              ),
+                            ),
+                            divider,
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                              ),
+                              child: FilledButton.tonalIcon(
+                                onPressed: enabled
+                                    ? () => _showBlocksSheet(context)
+                                    : null,
+                                icon: const Icon(
+                                  Icons.widgets_outlined,
+                                  size: 17,
+                                ),
+                                label: Text(
+                                  '区块',
+                                  style: const TextStyle(fontSize: 12),
+                                ),
+                                style: FilledButton.styleFrom(
+                                  visualDensity: VisualDensity.compact,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 11,
+                                    vertical: 8,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            _ToolbarButton(
+                              icon: Icons.horizontal_rule_rounded,
+                              label: '分隔线',
+                              enabled: enabled,
+                              onTap: controller.insertHorizontalRule,
+                            ),
+                          ],
                         ),
-                        _ToolbarButton(
-                          icon: Icons.horizontal_rule_rounded,
-                          label: '分隔线',
-                          enabled: enabled,
-                          onTap: controller.insertHorizontalRule,
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
+                    Container(
+                      width: 1,
+                      height: 26,
+                      color: colors.outlineVariant,
+                    ),
+                    _ToolbarButton(
+                      icon: Icons.keyboard_hide_rounded,
+                      label: '收起键盘',
+                      enabled: true,
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        FocusManager.instance.primaryFocus?.unfocus();
+                        controller.blur();
+                      },
+                    ),
+                  ],
                 ),
-                Container(width: 1, height: 26, color: colors.outlineVariant),
-                _ToolbarButton(
-                  icon: Icons.keyboard_hide_rounded,
-                  label: '收起键盘',
-                  enabled: true,
-                  onTap: () {
-                    HapticFeedback.selectionClick();
-                    FocusManager.instance.primaryFocus?.unfocus();
-                    controller.blur();
-                  },
-                ),
-              ],
-            ),
-          ),
+              ),
             ],
           ),
         );
@@ -755,6 +773,51 @@ class _ToolbarButton extends StatelessWidget {
                 : active
                 ? colors.onSecondaryContainer
                 : colors.onSurfaceVariant,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SlashButton extends StatelessWidget {
+  const _SlashButton({required this.enabled, required this.onTap});
+
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 1),
+      child: Tooltip(
+        message: '快捷命令 /',
+        child: PressableSurface(
+          semanticLabel: '快捷命令 /',
+          enabled: enabled,
+          onTap: () {
+            HapticFeedback.selectionClick();
+            onTap();
+          },
+          padding: EdgeInsets.zero,
+          borderRadius: BorderRadius.circular(14),
+          child: SizedBox(
+            width: 38,
+            height: 38,
+            child: Center(
+              child: Text(
+                '/',
+                style: TextStyle(
+                  fontSize: 23,
+                  height: 1,
+                  fontWeight: FontWeight.w700,
+                  color: enabled
+                      ? colors.onSurfaceVariant
+                      : colors.onSurface.withValues(alpha: 0.3),
+                ),
+              ),
+            ),
           ),
         ),
       ),

@@ -171,11 +171,7 @@ class CommentListItem extends StatelessWidget {
                     if (busy)
                       const Padding(
                         padding: EdgeInsets.symmetric(horizontal: 10),
-                        child: SizedBox(
-                          width: 17,
-                          height: 17,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
+                        child: AppInlineLoader(size: 17),
                       )
                     else
                       IconButton(

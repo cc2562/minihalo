@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../controllers/attachment_controller.dart';
 import '../../../models/halo_attachment.dart';
+import '../../../widgets/m3e_filter_group.dart';
 import '../../../widgets/segmented_list.dart';
 import 'attachment_group_sheet.dart';
 
@@ -164,27 +165,24 @@ class _AttachmentFilterSheetState extends State<AttachmentFilterSheet> {
                             ),
                           )
                         else
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              ChoiceChip(
-                                label: const Text('全部策略'),
-                                selected: _policyName == null,
-                                showCheckmark: false,
-                                onSelected: (_) =>
-                                    setState(() => _policyName = null),
+                          M3EFilterGroup(
+                            selectedIndex: _policyName == null
+                                ? 0
+                                : controller.policies.indexWhere(
+                                        (policy) => policy.name == _policyName,
+                                      ) +
+                                      1,
+                            semanticLabel: '存储策略筛选',
+                            options: [
+                              M3EFilterOption(
+                                label: '全部策略',
+                                onTap: () => setState(() => _policyName = null),
                               ),
                               for (final policy in controller.policies)
-                                ChoiceChip(
-                                  label: Text(policy.displayName),
-                                  selected: _policyName == policy.name,
-                                  showCheckmark: false,
-                                  onSelected: (_) => setState(() {
-                                    _policyName = _policyName == policy.name
-                                        ? null
-                                        : policy.name;
-                                  }),
+                                M3EFilterOption(
+                                  label: policy.displayName,
+                                  onTap: () =>
+                                      setState(() => _policyName = policy.name),
                                 ),
                             ],
                           ),
@@ -224,37 +222,36 @@ class _AttachmentFilterSheetState extends State<AttachmentFilterSheet> {
                               ),
                             ),
                           ),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            ChoiceChip(
-                              label: const Text('全部分组'),
-                              selected: _groupName == null && !_ungroupedOnly,
-                              showCheckmark: false,
-                              onSelected: (_) => setState(() {
+                        M3EFilterGroup(
+                          selectedIndex: _ungroupedOnly
+                              ? 1
+                              : _groupName == null
+                              ? 0
+                              : controller.groups.indexWhere(
+                                      (group) => group.name == _groupName,
+                                    ) +
+                                    2,
+                          semanticLabel: '附件分组筛选',
+                          options: [
+                            M3EFilterOption(
+                              label: '全部分组',
+                              onTap: () => setState(() {
                                 _groupName = null;
                                 _ungroupedOnly = false;
                               }),
                             ),
-                            ChoiceChip(
-                              label: const Text('未分组'),
-                              selected: _ungroupedOnly,
-                              showCheckmark: false,
-                              onSelected: (_) => setState(() {
+                            M3EFilterOption(
+                              label: '未分组',
+                              onTap: () => setState(() {
                                 _groupName = null;
                                 _ungroupedOnly = true;
                               }),
                             ),
                             for (final group in controller.groups)
-                              ChoiceChip(
-                                label: Text(group.displayName),
-                                selected: _groupName == group.name,
-                                showCheckmark: false,
-                                onSelected: (_) => setState(() {
-                                  _groupName = _groupName == group.name
-                                      ? null
-                                      : group.name;
+                              M3EFilterOption(
+                                label: group.displayName,
+                                onTap: () => setState(() {
+                                  _groupName = group.name;
                                   _ungroupedOnly = false;
                                 }),
                               ),
@@ -263,32 +260,30 @@ class _AttachmentFilterSheetState extends State<AttachmentFilterSheet> {
                         const SizedBox(height: 20),
                         const _SectionTitle(title: '文件类型'),
                         const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
+                        M3EFilterGroup(
+                          selectedIndex: AttachmentTypeFilter.values.indexOf(
+                            _type,
+                          ),
+                          semanticLabel: '文件类型筛选',
+                          options: [
                             for (final type in AttachmentTypeFilter.values)
-                              ChoiceChip(
-                                label: Text(type.label),
-                                selected: _type == type,
-                                showCheckmark: false,
-                                onSelected: (_) => setState(() => _type = type),
+                              M3EFilterOption(
+                                label: type.label,
+                                onTap: () => setState(() => _type = type),
                               ),
                           ],
                         ),
                         const SizedBox(height: 20),
                         const _SectionTitle(title: '排序方式'),
                         const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
+                        M3EFilterGroup(
+                          selectedIndex: AttachmentSort.values.indexOf(_sort),
+                          semanticLabel: '附件排序方式',
+                          options: [
                             for (final sort in AttachmentSort.values)
-                              ChoiceChip(
-                                label: Text(sort.label),
-                                selected: _sort == sort,
-                                showCheckmark: false,
-                                onSelected: (_) => setState(() => _sort = sort),
+                              M3EFilterOption(
+                                label: sort.label,
+                                onTap: () => setState(() => _sort = sort),
                               ),
                           ],
                         ),

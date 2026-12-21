@@ -1,6 +1,5 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../controllers/comment_list_controller.dart';
 import '../../../models/halo_comment.dart';
@@ -9,6 +8,7 @@ import '../../../utils/formatters.dart';
 import '../../../widgets/app_feedback.dart';
 import '../../../widgets/halo_image.dart';
 import '../../../widgets/state_views.dart';
+import '../../browser/in_app_browser_screen.dart';
 
 class CommentDetailSheet extends StatefulWidget {
   const CommentDetailSheet({
@@ -242,18 +242,14 @@ class _CommentDetailSheetState extends State<CommentDetailSheet> {
   }
 
   Future<void> _openExternal(String? link) async {
-    final uri = Uri.tryParse(link?.trim() ?? '');
-    if (uri == null || link!.trim().isEmpty) return;
-    try {
-      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
-      if (!opened && mounted) {
-        showAppSnack(context, '无法打开链接，请检查是否已安装浏览器。', isError: true);
-      }
-    } catch (_) {
-      if (mounted) {
-        showAppSnack(context, '无法打开链接，请检查是否已安装浏览器。', isError: true);
-      }
-    }
+    final raw = link?.trim() ?? '';
+    if (raw.isEmpty) return;
+    await openInAppBrowser(
+      context,
+      url: raw,
+      baseUrl: widget.session.siteUrl,
+      title: _comment.subjectTitle ?? '评论原文',
+    );
   }
 
   @override
@@ -299,11 +295,7 @@ class _CommentDetailSheetState extends State<CommentDetailSheet> {
           if (_commentBusy)
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: 10),
-              child: SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
+              child: AppInlineLoader(size: 18),
             )
           else
             IconButton(
@@ -324,164 +316,184 @@ class _CommentDetailSheetState extends State<CommentDetailSheet> {
   Widget _buildScrollBody(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 14, 18, 18),
+      padding: const EdgeInsets.only(top: 14, bottom: 18),
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _avatar(context, _comment.authorName, _comment.authorAvatar, 42),
-            const SizedBox(width: 11),
-            Expanded(
-              child: Column(
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          _comment.authorName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
+                  _avatar(
+                    context,
+                    _comment.authorName,
+                    _comment.authorAvatar,
+                    42,
+                  ),
+                  const SizedBox(width: 11),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                _comment.authorName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 7),
+                            AppStatusPill(
+                              label: _comment.statusLabel,
+                              color: _comment.hidden
+                                  ? colors.error
+                                  : _comment.approved
+                                  ? colors.primary
+                                  : colors.tertiary,
+                              dense: true,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          formatRelativeTime(_comment.createdAt),
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: colors.onSurfaceVariant,
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 7),
-                      AppStatusPill(
-                        label: _comment.statusLabel,
-                        color: _comment.hidden
-                            ? colors.error
-                            : _comment.approved
-                            ? colors.primary
-                            : colors.tertiary,
-                        dense: true,
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 3),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Text(
+                _comment.content,
+                style: const TextStyle(fontSize: 14.5, height: 1.6),
+              ),
+              const SizedBox(height: 14),
+              if (_comment.authorEmail?.isNotEmpty == true)
+                _InfoRow(
+                  icon: Icons.mail_outline_rounded,
+                  label: _comment.authorEmail!,
+                  onCopy: () => _copy(_comment.authorEmail!, '邮箱'),
+                ),
+              if (_comment.authorWebsite?.isNotEmpty == true)
+                _InfoRow(
+                  icon: Icons.public_rounded,
+                  label: _comment.authorWebsite!,
+                  onCopy: () => _copy(_comment.authorWebsite!, '网址'),
+                ),
+              if (_comment.subjectTitle?.isNotEmpty == true)
+                _InfoRow(
+                  icon: Icons.article_outlined,
+                  label: '《${_comment.subjectTitle}》',
+                  onTap: _comment.permalink?.isNotEmpty == true
+                      ? () => _openExternal(_comment.permalink)
+                      : null,
+                  trailingIcon: _comment.permalink?.isNotEmpty == true
+                      ? Icons.open_in_new_rounded
+                      : null,
+                ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  if (!_comment.approved && !_comment.hidden)
+                    _ActionChipButton(
+                      icon: Icons.check_circle_outline_rounded,
+                      label: '审核通过',
+                      highlighted: true,
+                      onTap: _commentBusy ? null : _approveComment,
+                    ),
+                  _ActionChipButton(
+                    icon: _comment.hidden
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                    label: _comment.hidden ? '取消隐藏' : '隐藏评论',
+                    onTap: _commentBusy ? null : _toggleCommentHidden,
+                  ),
+                  _ActionChipButton(
+                    icon: Icons.reply_rounded,
+                    label: '回复',
+                    onTap: () {
+                      setState(() => _replyTarget = null);
+                      _replyFocus.requestFocus();
+                    },
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+              Row(
+                children: [
                   Text(
-                    formatRelativeTime(_comment.createdAt),
+                    '回复',
+                    style: Theme.of(context).textTheme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    '${_replies.length}${_hasMore ? '+' : ''}',
                     style: TextStyle(
-                      fontSize: 11.5,
+                      fontSize: 12,
                       color: colors.onSurfaceVariant,
                     ),
                   ),
                 ],
               ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        Text(
-          _comment.content,
-          style: const TextStyle(fontSize: 14.5, height: 1.6),
-        ),
-        const SizedBox(height: 14),
-        if (_comment.authorEmail?.isNotEmpty == true)
-          _InfoRow(
-            icon: Icons.mail_outline_rounded,
-            label: _comment.authorEmail!,
-            onCopy: () => _copy(_comment.authorEmail!, '邮箱'),
+              const SizedBox(height: 8),
+            ],
           ),
-        if (_comment.authorWebsite?.isNotEmpty == true)
-          _InfoRow(
-            icon: Icons.public_rounded,
-            label: _comment.authorWebsite!,
-            onCopy: () => _copy(_comment.authorWebsite!, '网址'),
-          ),
-        if (_comment.subjectTitle?.isNotEmpty == true)
-          _InfoRow(
-            icon: Icons.article_outlined,
-            label: '《${_comment.subjectTitle}》',
-            onTap: _comment.permalink?.isNotEmpty == true
-                ? () => _openExternal(_comment.permalink)
-                : null,
-            trailingIcon: _comment.permalink?.isNotEmpty == true
-                ? Icons.open_in_new_rounded
-                : null,
-          ),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            if (!_comment.approved && !_comment.hidden)
-              _ActionChipButton(
-                icon: Icons.check_circle_outline_rounded,
-                label: '审核通过',
-                highlighted: true,
-                onTap: _commentBusy ? null : _approveComment,
-              ),
-            _ActionChipButton(
-              icon: _comment.hidden
-                  ? Icons.visibility_outlined
-                  : Icons.visibility_off_outlined,
-              label: _comment.hidden ? '取消隐藏' : '隐藏评论',
-              onTap: _commentBusy ? null : _toggleCommentHidden,
-            ),
-            _ActionChipButton(
-              icon: Icons.reply_rounded,
-              label: '回复',
-              onTap: () {
-                setState(() => _replyTarget = null);
-                _replyFocus.requestFocus();
-              },
-            ),
-          ],
         ),
-        const SizedBox(height: 20),
-        Row(
-          children: [
-            Text(
-              '回复',
-              style: Theme.of(context).textTheme.titleMedium
-                  ?.copyWith(fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(width: 6),
-            Text(
-              '${_replies.length}${_hasMore ? '+' : ''}',
-              style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
         if (_loadingReplies)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 24),
-            child: Center(
-              child: SizedBox(
-                width: 22,
-                height: 22,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-            ),
+            child: Center(child: AppInlineLoader(size: 22)),
           )
         else if (_repliesError != null && _replies.isEmpty)
-          AppErrorView(
-            title: '回复加载失败',
-            message: _repliesError!,
-            onRetry: _loadReplies,
-            compact: true,
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18),
+            child: AppErrorView(
+              title: '回复加载失败',
+              message: _repliesError!,
+              onRetry: _loadReplies,
+              compact: true,
+            ),
           )
         else if (_replies.isEmpty)
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(vertical: 20),
-            decoration: BoxDecoration(
-              color: colors.surfaceContainerLow,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Text(
-              '还没有回复，写下第一条回复吧。',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12.5, color: colors.onSurfaceVariant),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(vertical: 20),
+              decoration: BoxDecoration(
+                color: colors.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Text(
+                '还没有回复，写下第一条回复吧。',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
             ),
           )
         else
           for (final reply in _replies) ...[
             _ReplyTile(
+              key: ValueKey('comment-reply-${reply.name}'),
               reply: reply,
               session: widget.session,
               busy: _busyReplyNames.contains(reply.name),
@@ -495,11 +507,11 @@ class _CommentDetailSheetState extends State<CommentDetailSheet> {
                   ? () => _openExternal(reply.permalink)
                   : null,
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 2),
           ],
         if (_repliesError != null && _replies.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.only(top: 6),
+            padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
             child: Column(
               children: [
                 Text(
@@ -619,11 +631,7 @@ class _CommentDetailSheetState extends State<CommentDetailSheet> {
                 tooltip: '发送回复',
                 onPressed: _sendingReply ? null : _sendReply,
                 icon: _sendingReply
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
+                    ? AppInlineLoader(size: 18)
                     : const Icon(Icons.send_rounded, size: 20),
               ),
             ],
@@ -666,6 +674,7 @@ class _CommentDetailSheetState extends State<CommentDetailSheet> {
 
 class _ReplyTile extends StatelessWidget {
   const _ReplyTile({
+    super.key,
     required this.reply,
     required this.session,
     required this.busy,
@@ -699,11 +708,9 @@ class _ReplyTile extends StatelessWidget {
         ? '访'
         : String.fromCharCode(reply.authorName.trim().runes.first);
     return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(14),
-      ),
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(18, 13, 18, 13),
+      decoration: BoxDecoration(color: colors.surfaceContainerLow),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -828,12 +835,7 @@ class _ReplyTile extends StatelessWidget {
                       color: colors.error,
                       onTap: busy ? null : onDelete,
                     ),
-                    if (busy)
-                      const SizedBox(
-                        width: 15,
-                        height: 15,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
+                    if (busy) AppInlineLoader(size: 15),
                   ],
                 ),
               ],

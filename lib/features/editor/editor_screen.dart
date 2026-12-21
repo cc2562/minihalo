@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:in_app_webview_flutter/flutter_inappwebview.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../controllers/editor_controller.dart';
 import '../../models/halo_post.dart';
@@ -15,6 +14,7 @@ import '../../services/halo_api.dart';
 import '../../widgets/app_feedback.dart';
 import '../../widgets/segmented_list.dart';
 import '../../widgets/state_views.dart';
+import '../browser/in_app_browser_screen.dart';
 import 'editor_theme.dart';
 import 'widgets/diagnostic_sheet.dart';
 import 'widgets/editor_toolbar.dart';
@@ -242,22 +242,35 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   Future<void> _openPreview() async {
-    final link = _controller.post.permalink?.trim() ?? '';
-    final uri = Uri.tryParse(link);
-    if (uri == null || link.isEmpty) {
-      showAppSnack(context, '文章暂时没有可访问的前台链接，发布后会自动获取。', isError: true);
+    if (_controller.isBusy) return;
+    // Halo's own preview action saves the draft first, then opens the
+    // session-authenticated preview route so unpublished posts do not 404.
+    var saved = await _controller.saveDraft();
+    if (!mounted) return;
+    if (saved) {
+      final stillDirty = await _controller.hasLiveUnsavedChanges();
+      if (stillDirty) saved = await _controller.saveDraft();
+    }
+    if (!mounted) return;
+    if (!saved) {
+      showAppSnack(
+        context,
+        _controller.lastError ?? '保存草稿失败，无法生成最新预览。',
+        isError: true,
+      );
       return;
     }
-    try {
-      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
-      if (!opened && mounted) {
-        showAppSnack(context, '无法打开文章预览，请检查是否已安装浏览器。', isError: true);
-      }
-    } catch (_) {
-      if (mounted) {
-        showAppSnack(context, '无法打开文章预览，请检查是否已安装浏览器。', isError: true);
-      }
+    final stillDirty = await _controller.hasLiveUnsavedChanges();
+    if (!mounted) return;
+    if (stillDirty) {
+      showAppSnack(context, '预览前仍有未保存的修改，请稍后重试。', isError: true);
+      return;
     }
+    await openInAppBrowser(
+      context,
+      url: widget.session.postPreviewUrl(_controller.post.name),
+      title: _controller.post.title,
+    );
   }
 
   void _openDiagnostics() {
@@ -438,13 +451,7 @@ class _EditorScreenState extends State<EditorScreen> {
                 if (_controller.saving || _controller.publishing)
                   const Padding(
                     padding: EdgeInsets.symmetric(horizontal: 12),
-                    child: Center(
-                      child: SizedBox(
-                        width: 19,
-                        height: 19,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                    ),
+                    child: Center(child: AppInlineLoader(size: 19)),
                   )
                 else
                   IconButton(
@@ -465,14 +472,14 @@ class _EditorScreenState extends State<EditorScreen> {
                         label: post.published ? '更新发布' : '发布文章',
                       ),
                     ),
-                    if ((post.permalink?.trim().isNotEmpty ?? false))
-                      const PopupMenuItem(
-                        value: _EditorMenu.preview,
-                        child: _MenuRow(
-                          icon: Icons.open_in_new_rounded,
-                          label: '预览文章',
-                        ),
+                    PopupMenuItem(
+                      value: _EditorMenu.preview,
+                      enabled: bridge.isReady && !_controller.isBusy,
+                      child: const _MenuRow(
+                        icon: Icons.open_in_new_rounded,
+                        label: '预览文章',
                       ),
+                    ),
                     PopupMenuItem(
                       value: _EditorMenu.toggleStripped,
                       child: _MenuRow(
@@ -594,10 +601,7 @@ class _EditorScreenState extends State<EditorScreen> {
             top: 0,
             left: 0,
             right: 0,
-            child: LinearProgressIndicator(
-              value: bridge.loadProgress,
-              minHeight: 2,
-            ),
+            child: AppLinearLoader(value: bridge.loadProgress),
           ),
         if (preparing)
           Positioned(
@@ -673,14 +677,7 @@ class _StatusBubble extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            SizedBox(
-              width: 13,
-              height: 13,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: colors.onSecondaryContainer,
-              ),
-            ),
+            AppInlineLoader(size: 13, color: colors.onSecondaryContainer),
             const SizedBox(width: 8),
             Text(
               text,

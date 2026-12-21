@@ -10,7 +10,6 @@ import '../features/comments/comment_list_screen.dart';
 import '../features/dashboard/dashboard_screen.dart';
 import '../features/editor/editor_screen.dart';
 import '../features/posts/post_list_screen.dart';
-import '../features/posts/widgets/new_post_sheet.dart';
 import '../models/halo_comment.dart';
 import '../models/halo_post.dart';
 import '../services/halo_api.dart';
@@ -140,14 +139,10 @@ class _HomeShellState extends State<HomeShell> {
 
   Future<void> _createPost() async {
     if (_creatingPost) return;
-    final title = await showNewPostTitleSheet(context);
-    if (title == null || !mounted) return;
     setState(() => _creatingPost = true);
     showAppSnack(context, '正在创建草稿…');
     try {
-      final draft = await _api.createDraft(
-        title: title.trim().isEmpty ? null : title.trim(),
-      );
+      final draft = await _api.createDraft();
       if (!mounted) return;
       await _openEditor(draft);
     } catch (e) {

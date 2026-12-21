@@ -10,10 +10,12 @@ class AttachmentGridTile extends StatelessWidget {
     super.key,
     required this.attachment,
     required this.session,
+    this.selected = false,
   });
 
   final HaloAttachment attachment;
   final HaloSession session;
+  final bool selected;
 
   IconData get _fallbackIcon {
     if (attachment.isVideo) return Icons.videocam_outlined;
@@ -33,8 +35,14 @@ class AttachmentGridTile extends StatelessWidget {
     );
     return Container(
       decoration: BoxDecoration(
-        color: colors.surfaceContainerLow,
+        color: selected
+            ? colors.secondaryContainer.withValues(alpha: 0.72)
+            : colors.surfaceContainerLow,
         borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: selected ? colors.primary : Colors.transparent,
+          width: 2,
+        ),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -74,6 +82,28 @@ class AttachmentGridTile extends StatelessWidget {
                         Icons.play_arrow_rounded,
                         color: Colors.white,
                         size: 24,
+                      ),
+                    ),
+                  ),
+                if (selected)
+                  Positioned(
+                    right: 6,
+                    top: 6,
+                    child: Container(
+                      width: 24,
+                      height: 24,
+                      decoration: BoxDecoration(
+                        color: colors.primary,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: colors.surface.withValues(alpha: 0.9),
+                          width: 2,
+                        ),
+                      ),
+                      child: Icon(
+                        Icons.check_rounded,
+                        size: 15,
+                        color: colors.onPrimary,
                       ),
                     ),
                   ),

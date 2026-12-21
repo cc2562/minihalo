@@ -9,6 +9,7 @@ import '../../../controllers/attachment_controller.dart';
 import '../../../utils/formatters.dart';
 import '../../../widgets/app_feedback.dart';
 import '../../../widgets/segmented_list.dart';
+import '../../../widgets/state_views.dart';
 
 enum _TaskState { pending, uploading, success, failed }
 
@@ -806,12 +807,8 @@ class _TaskTile extends StatelessWidget {
                 ),
                 if (isUploading) ...[
                   const SizedBox(height: 6),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(999),
-                    child: LinearProgressIndicator(
-                      value: task.progress > 0 ? task.progress : null,
-                      minHeight: 5,
-                    ),
+                  AppLinearLoader(
+                    value: task.progress > 0 ? task.progress : null,
                   ),
                 ],
               ],

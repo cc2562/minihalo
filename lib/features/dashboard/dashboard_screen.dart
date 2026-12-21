@@ -1,6 +1,5 @@
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../controllers/dashboard_controller.dart';
 import '../../models/halo_comment.dart';
@@ -11,6 +10,7 @@ import '../../widgets/app_feedback.dart';
 import '../../widgets/halo_image.dart';
 import '../../widgets/segmented_list.dart';
 import '../../widgets/state_views.dart';
+import '../browser/in_app_browser_screen.dart';
 
 class DashboardScreen extends StatelessWidget {
   const DashboardScreen({
@@ -48,19 +48,12 @@ class DashboardScreen extends StatelessWidget {
     }
   }
 
-  Future<void> _openSite(BuildContext context) async {
-    final uri = Uri.tryParse(session.siteUrl);
-    if (uri == null) return;
-    try {
-      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
-      if (!opened && context.mounted) {
-        showAppSnack(context, '无法打开站点主页，请检查是否已安装浏览器。', isError: true);
-      }
-    } catch (_) {
-      if (context.mounted) {
-        showAppSnack(context, '无法打开站点主页，请检查是否已安装浏览器。', isError: true);
-      }
-    }
+  Future<void> _openSite(BuildContext context) {
+    return openInAppBrowser(
+      context,
+      url: session.siteUrl,
+      title: session.hostLabel,
+    );
   }
 
   void _showThemeSheet(BuildContext context) {
@@ -152,7 +145,7 @@ class DashboardScreen extends StatelessWidget {
                 onRetry: controller.load,
               );
             }
-            return RefreshIndicator(
+            return AppRefreshIndicator(
               onRefresh: () => _refresh(context),
               child: _DashboardContent(
                 data: data,
@@ -233,11 +226,7 @@ class _DashboardContent extends StatelessWidget {
             if (refreshing)
               const Padding(
                 padding: EdgeInsets.only(right: 6),
-                child: SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
+                child: AppInlineLoader(size: 18),
               ),
           ],
         ),

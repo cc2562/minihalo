@@ -28,6 +28,12 @@ class HaloSession {
 
   String? get resolvedAvatarUrl => resolveAssetUrl(avatar);
 
+  /// Halo's editor preview route renders drafts and private posts for the
+  /// current console session, unlike the public permalink which 404s until
+  /// publication.
+  String postPreviewUrl(String postName) =>
+      '$siteUrl/preview/posts/${Uri.encodeComponent(postName)}';
+
   String? resolveAssetUrl(String? raw) => resolveUrl(siteUrl, raw);
 
   static String? resolveUrl(String siteUrl, String? raw) {

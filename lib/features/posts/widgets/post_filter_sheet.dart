@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../controllers/post_list_controller.dart';
 import '../../../models/halo_post.dart';
+import '../../../widgets/m3e_filter_group.dart';
 import '../../../widgets/segmented_list.dart';
 import '../../../widgets/state_views.dart';
 
@@ -108,31 +109,26 @@ class _PostFilterSheetState extends State<PostFilterSheet> {
                       children: [
                         const _FilterLabel(title: '分类', hint: '包含所选分类的子分类'),
                         const SizedBox(height: 9),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            ChoiceChip(
-                              label: const Text('全部分类'),
-                              selected: _categoryName == null,
-                              showCheckmark: false,
-                              onSelected: (_) {
-                                setState(() => _categoryName = null);
-                              },
+                        M3EFilterGroup(
+                          selectedIndex: _categoryName == null
+                              ? 0
+                              : controller.categories.indexWhere(
+                                      (category) =>
+                                          category.name == _categoryName,
+                                    ) +
+                                    1,
+                          semanticLabel: '分类筛选',
+                          options: [
+                            M3EFilterOption(
+                              label: '全部分类',
+                              onTap: () => setState(() => _categoryName = null),
                             ),
                             for (final category in controller.categories)
-                              ChoiceChip(
-                                label: Text(category.displayName),
-                                selected: _categoryName == category.name,
-                                showCheckmark: false,
-                                onSelected: (_) {
-                                  setState(() {
-                                    _categoryName =
-                                        _categoryName == category.name
-                                        ? null
-                                        : category.name;
-                                  });
-                                },
+                              M3EFilterOption(
+                                label: category.displayName,
+                                onTap: () => setState(
+                                  () => _categoryName = category.name,
+                                ),
                               ),
                           ],
                         ),
@@ -140,7 +136,7 @@ class _PostFilterSheetState extends State<PostFilterSheet> {
                             controller.categories.isEmpty)
                           const Padding(
                             padding: EdgeInsets.only(top: 10),
-                            child: LinearProgressIndicator(),
+                            child: AppLinearLoader(),
                           ),
                         const SizedBox(height: 22),
                         const _FilterLabel(
@@ -189,18 +185,14 @@ class _PostFilterSheetState extends State<PostFilterSheet> {
                         const SizedBox(height: 22),
                         const _FilterLabel(title: '排序方式'),
                         const SizedBox(height: 9),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
+                        M3EFilterGroup(
+                          selectedIndex: PostSort.values.indexOf(_sort),
+                          semanticLabel: '排序方式',
+                          options: [
                             for (final sort in PostSort.values)
-                              ChoiceChip(
-                                label: Text(sort.label),
-                                selected: _sort == sort,
-                                showCheckmark: false,
-                                onSelected: (_) {
-                                  setState(() => _sort = sort);
-                                },
+                              M3EFilterOption(
+                                label: sort.label,
+                                onTap: () => setState(() => _sort = sort),
                               ),
                           ],
                         ),

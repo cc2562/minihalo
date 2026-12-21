@@ -185,6 +185,7 @@ class EditorBridgeController extends ChangeNotifier {
   Future<void> toggleCodeBlock() => exec('codeBlock');
   Future<void> insertHorizontalRule() => exec('horizontalRule');
   Future<Map<String, dynamic>?> insertImage() => exec('insertImage');
+  Future<Map<String, dynamic>?> insertSlash() => exec('slash');
   Future<void> undo() => exec('undo');
   Future<void> redo() => exec('redo');
   Future<void> focus() => exec('focus');

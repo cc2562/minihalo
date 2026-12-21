@@ -1,14 +1,15 @@
 import 'package:flutter/services.dart';
-import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../controllers/post_list_controller.dart';
 import '../../models/halo_post.dart';
 import '../../models/halo_session.dart';
 import '../../widgets/app_feedback.dart';
+import '../../widgets/m3e_app_fab.dart';
+import '../../widgets/m3e_filter_group.dart';
 import '../../widgets/segmented_list.dart';
 import '../../widgets/state_views.dart';
+import '../browser/in_app_browser_screen.dart';
 import 'widgets/post_filter_sheet.dart';
 import 'widgets/post_list_item.dart';
 
@@ -234,22 +235,11 @@ class _PostListScreenState extends State<PostListScreen> {
   }
 
   Future<void> _openPreview(HaloPostSummary post) async {
-    final link = post.permalink?.trim() ?? '';
-    final uri = Uri.tryParse(link);
-    if (uri == null || link.isEmpty) {
-      showAppSnack(context, '这篇文章暂时没有可访问的前台链接', isError: true);
-      return;
-    }
-    try {
-      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
-      if (!opened && mounted) {
-        showAppSnack(context, '无法打开文章预览，请检查是否已安装浏览器。', isError: true);
-      }
-    } catch (_) {
-      if (mounted) {
-        showAppSnack(context, '无法打开文章预览，请检查是否已安装浏览器。', isError: true);
-      }
-    }
+    await openInAppBrowser(
+      context,
+      url: widget.session.postPreviewUrl(post.name),
+      title: post.title,
+    );
   }
 
   String _categoryName(String? name) {
@@ -270,9 +260,9 @@ class _PostListScreenState extends State<PostListScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      floatingActionButton: M3EExtendedFab(
+      floatingActionButton: M3EAppFab(
         label: '新建文章',
-        icon: const Icon(Icons.add_rounded),
+        icon: Icons.add_rounded,
         onPressed: widget.onCreatePost,
       ),
       body: SafeArea(
@@ -354,24 +344,17 @@ class _PostListScreenState extends State<PostListScreen> {
                     },
                   ),
                 ),
-                SizedBox(
-                  height: 40,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    itemCount: PostStatusFilter.values.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 8),
-                    itemBuilder: (context, index) {
-                      final status = PostStatusFilter.values[index];
-                      return ChoiceChip(
-                        label: Text(status.label),
-                        selected: query.status == status,
-                        showCheckmark: false,
-                        visualDensity: VisualDensity.compact,
-                        onSelected: (_) => controller.setStatus(status),
-                      );
-                    },
-                  ),
+                M3EFilterGroup(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  selectedIndex: PostStatusFilter.values.indexOf(query.status),
+                  semanticLabel: '文章状态筛选',
+                  options: [
+                    for (final status in PostStatusFilter.values)
+                      M3EFilterOption(
+                        label: status.label,
+                        onTap: () => controller.setStatus(status),
+                      ),
+                  ],
                 ),
                 if (query.hasAdvancedFilters)
                   _ActiveFilters(
@@ -403,8 +386,7 @@ class _PostListScreenState extends State<PostListScreen> {
                     ),
                     onReset: controller.resetAdvancedFilters,
                   ),
-                if (controller.refreshing)
-                  const LinearProgressIndicator(minHeight: 2),
+                if (controller.refreshing) const AppLinearLoader(),
                 Expanded(
                   child: _buildBody(
                     context,
@@ -441,7 +423,8 @@ class _PostListScreenState extends State<PostListScreen> {
     if (posts.isEmpty) {
       return LayoutBuilder(
         builder: (context, constraints) {
-          return RefreshIndicator(
+          return AppRefreshIndicator(
+            showIndicator: false,
             onRefresh: _handleRefresh,
             child: SingleChildScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
@@ -471,7 +454,8 @@ class _PostListScreenState extends State<PostListScreen> {
       );
     }
 
-    return RefreshIndicator(
+    return AppRefreshIndicator(
+      showIndicator: false,
       onRefresh: _handleRefresh,
       child: ListView.separated(
         controller: _scrollController,
@@ -509,11 +493,7 @@ class _PostListScreenState extends State<PostListScreen> {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const SizedBox(
-              width: 16,
-              height: 16,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
+            AppInlineLoader(size: 16),
             const SizedBox(width: 9),
             Text(
               '正在加载更多…',
@@ -717,13 +697,13 @@ class _PostActionsSheet extends StatelessWidget {
           destructive: false,
         ));
       }
+      actions.add((
+        action: _PostAction.preview,
+        label: '预览文章',
+        icon: Icons.open_in_new_rounded,
+        destructive: false,
+      ));
       if (post.permalink?.isNotEmpty == true) {
-        actions.add((
-          action: _PostAction.preview,
-          label: '预览前台文章',
-          icon: Icons.open_in_new_rounded,
-          destructive: false,
-        ));
         actions.add((
           action: _PostAction.copyLink,
           label: '复制文章链接',

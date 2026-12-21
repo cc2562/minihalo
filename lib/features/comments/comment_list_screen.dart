@@ -1,13 +1,14 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../controllers/comment_list_controller.dart';
 import '../../models/halo_comment.dart';
 import '../../models/halo_session.dart';
 import '../../widgets/app_feedback.dart';
+import '../../widgets/m3e_filter_group.dart';
 import '../../widgets/segmented_list.dart';
 import '../../widgets/state_views.dart';
+import '../browser/in_app_browser_screen.dart';
 import 'widgets/comment_detail_sheet.dart';
 import 'widgets/comment_list_item.dart';
 import 'widgets/comment_reply_sheet.dart';
@@ -194,21 +195,16 @@ class _CommentListScreenState extends State<CommentListScreen> {
 
   Future<void> _openLink(HaloComment comment) async {
     final raw = comment.permalink?.trim() ?? '';
-    final uri = Uri.tryParse(raw);
-    if (uri == null || raw.isEmpty) {
+    if (raw.isEmpty) {
       showAppSnack(context, '这条评论暂时没有可访问的前台链接', isError: true);
       return;
     }
-    try {
-      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
-      if (!opened && mounted) {
-        showAppSnack(context, '无法打开评论链接，请检查是否已安装浏览器。', isError: true);
-      }
-    } catch (_) {
-      if (mounted) {
-        showAppSnack(context, '无法打开评论链接，请检查是否已安装浏览器。', isError: true);
-      }
-    }
+    await openInAppBrowser(
+      context,
+      url: raw,
+      baseUrl: widget.session.siteUrl,
+      title: comment.subjectTitle ?? '评论原文',
+    );
   }
 
   Future<void> _openActions(HaloComment comment) async {
@@ -331,33 +327,25 @@ class _CommentListScreenState extends State<CommentListScreen> {
                     },
                   ),
                 ),
-                SizedBox(
-                  height: 40,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    itemCount: CommentStatusFilter.values.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 8),
-                    itemBuilder: (context, index) {
-                      final status = CommentStatusFilter.values[index];
-                      final pendingCount = controller.counts?.pending;
-                      final label =
-                          status == CommentStatusFilter.pending &&
-                              pendingCount != null
-                          ? '${status.label} $pendingCount'
-                          : status.label;
-                      return ChoiceChip(
-                        label: Text(label),
-                        selected: query.status == status,
-                        showCheckmark: false,
-                        visualDensity: VisualDensity.compact,
-                        onSelected: (_) => controller.setStatus(status),
-                      );
-                    },
+                M3EFilterGroup(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  selectedIndex: CommentStatusFilter.values.indexOf(
+                    query.status,
                   ),
+                  semanticLabel: '评论状态筛选',
+                  options: [
+                    for (final status in CommentStatusFilter.values)
+                      M3EFilterOption(
+                        label:
+                            status == CommentStatusFilter.pending &&
+                                controller.counts?.pending != null
+                            ? '${status.label} ${controller.counts!.pending}'
+                            : status.label,
+                        onTap: () => controller.setStatus(status),
+                      ),
+                  ],
                 ),
-                if (controller.refreshing)
-                  const LinearProgressIndicator(minHeight: 2),
+                if (controller.refreshing) const AppLinearLoader(),
                 Expanded(
                   child: _buildBody(
                     context,
@@ -394,7 +382,8 @@ class _CommentListScreenState extends State<CommentListScreen> {
     if (comments.isEmpty) {
       return LayoutBuilder(
         builder: (context, constraints) {
-          return RefreshIndicator(
+          return AppRefreshIndicator(
+            showIndicator: false,
             onRefresh: _handleRefresh,
             child: SingleChildScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
@@ -421,7 +410,8 @@ class _CommentListScreenState extends State<CommentListScreen> {
         },
       );
     }
-    return RefreshIndicator(
+    return AppRefreshIndicator(
+      showIndicator: false,
       onRefresh: _handleRefresh,
       child: ListView.separated(
         controller: _scrollController,
@@ -463,11 +453,7 @@ class _CommentListScreenState extends State<CommentListScreen> {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const SizedBox(
-              width: 16,
-              height: 16,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
+            AppInlineLoader(size: 16),
             const SizedBox(width: 9),
             Text(
               '正在加载更多评论…',
