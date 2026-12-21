@@ -11,6 +11,7 @@ class HaloImage extends StatefulWidget {
     this.fit = BoxFit.cover,
     this.borderRadius = const BorderRadius.all(Radius.circular(12)),
     this.fallbackIcon = Icons.image_outlined,
+    this.fallback,
     this.backgroundColor,
   });
 
@@ -21,6 +22,7 @@ class HaloImage extends StatefulWidget {
   final BoxFit fit;
   final BorderRadius borderRadius;
   final IconData fallbackIcon;
+  final Widget? fallback;
   final Color? backgroundColor;
 
   @override
@@ -100,6 +102,8 @@ class _HaloImageState extends State<HaloImage> {
   }
 
   Widget _placeholder(ColorScheme colors) {
+    final custom = widget.fallback;
+    if (custom != null) return custom;
     return Icon(
       widget.fallbackIcon,
       color: colors.onSurfaceVariant,

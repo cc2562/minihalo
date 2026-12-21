@@ -1,8 +1,11 @@
-import '../models/halo_comment_summary.dart';
+import '../models/halo_attachment.dart';
+import '../models/halo_comment.dart';
+import '../models/halo_post.dart';
 import '../models/halo_session.dart';
 import '../models/halo_stats.dart';
-import '../models/halo_post.dart';
 import '../models/halo_taxonomy.dart';
+
+typedef UploadProgressCallback = void Function(int sent, int total);
 
 abstract class HaloApi {
   Future<HaloSession> fetchCurrentUser();
@@ -11,7 +14,7 @@ abstract class HaloApi {
 
   Future<HaloCommentStatusCounts> fetchCommentStatusCounts();
 
-  Future<List<HaloCommentSummary>> fetchRecentComments({int size = 5});
+  Future<List<HaloComment>> fetchRecentComments({int size = 5});
 
   Future<HaloPostPage> fetchPosts(PostQuery query);
 
@@ -42,4 +45,70 @@ abstract class HaloApi {
   Future<void> restorePost(String name);
 
   Future<void> deletePostPermanently(String name);
+
+  // Comments and replies.
+
+  Future<HaloCommentPage> fetchComments(CommentQuery query);
+
+  Future<HaloReplyPage> fetchReplies(
+    String commentName, {
+    int page = 1,
+    int size = 50,
+  });
+
+  Future<HaloReply> createReply(
+    String commentName, {
+    required String raw,
+    String? quoteReply,
+  });
+
+  Future<void> updateCommentFlags(String name, {bool? approved, bool? hidden});
+
+  Future<void> deleteComment(String name);
+
+  Future<void> updateReplyFlags(String name, {bool? approved, bool? hidden});
+
+  Future<void> deleteReply(String name);
+
+  // Attachments, groups and storage policies.
+
+  Future<List<HaloAttachmentPolicy>> fetchStoragePolicies();
+
+  Future<List<HaloAttachmentGroup>> fetchAttachmentGroups();
+
+  Future<HaloAttachmentPage> fetchAttachments(AttachmentQuery query);
+
+  Future<HaloAttachmentGroup> createAttachmentGroup(String displayName);
+
+  Future<HaloAttachmentGroup> renameAttachmentGroup(
+    String name,
+    String displayName,
+  );
+
+  Future<void> deleteAttachmentGroup(String name);
+
+  Future<HaloAttachment> updateAttachment(
+    String name, {
+    String? displayName,
+    String? groupName,
+    bool clearGroup = false,
+  });
+
+  Future<void> deleteAttachment(String name);
+
+  Future<HaloAttachment?> uploadAttachment({
+    required Stream<List<int>> stream,
+    required int length,
+    required String fileName,
+    required String policyName,
+    String? groupName,
+    UploadProgressCallback? onProgress,
+  });
+
+  Future<HaloAttachment?> uploadAttachmentFromUrl({
+    required String url,
+    String? filename,
+    required String policyName,
+    String? groupName,
+  });
 }

@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../controllers/dashboard_controller.dart';
-import '../../models/halo_comment_summary.dart';
+import '../../models/halo_comment.dart';
 import '../../models/halo_post.dart';
 import '../../models/halo_session.dart';
 import '../../utils/formatters.dart';
@@ -23,6 +23,9 @@ class DashboardScreen extends StatelessWidget {
     required this.onOpenPosts,
     required this.onCreatePost,
     required this.onOpenEditor,
+    required this.onOpenComments,
+    required this.onOpenPendingComments,
+    required this.onOpenRecentComment,
   });
 
   final DashboardController controller;
@@ -33,6 +36,9 @@ class DashboardScreen extends StatelessWidget {
   final VoidCallback onOpenPosts;
   final VoidCallback onCreatePost;
   final ValueChanged<HaloPostSummary> onOpenEditor;
+  final VoidCallback onOpenComments;
+  final VoidCallback onOpenPendingComments;
+  final ValueChanged<HaloComment> onOpenRecentComment;
 
   Future<void> _refresh(BuildContext context) async {
     await controller.refresh();
@@ -160,8 +166,9 @@ class DashboardScreen extends StatelessWidget {
                 onCreatePost: onCreatePost,
                 onOpenSite: () => _openSite(context),
                 onOpenEditor: onOpenEditor,
-                onCommentsUnavailable: () =>
-                    showAppSnack(context, '评论管理将在后续阶段开放。'),
+                onOpenComments: onOpenComments,
+                onOpenPendingComments: onOpenPendingComments,
+                onOpenRecentComment: onOpenRecentComment,
               ),
             );
           },
@@ -184,7 +191,9 @@ class _DashboardContent extends StatelessWidget {
     required this.onCreatePost,
     required this.onOpenSite,
     required this.onOpenEditor,
-    required this.onCommentsUnavailable,
+    required this.onOpenComments,
+    required this.onOpenPendingComments,
+    required this.onOpenRecentComment,
   });
 
   final DashboardData data;
@@ -198,7 +207,9 @@ class _DashboardContent extends StatelessWidget {
   final VoidCallback onCreatePost;
   final VoidCallback onOpenSite;
   final ValueChanged<HaloPostSummary> onOpenEditor;
-  final VoidCallback onCommentsUnavailable;
+  final VoidCallback onOpenComments;
+  final VoidCallback onOpenPendingComments;
+  final ValueChanged<HaloComment> onOpenRecentComment;
 
   @override
   Widget build(BuildContext context) {
@@ -270,8 +281,8 @@ class _DashboardContent extends StatelessWidget {
                     icon: Icons.chat_bubble_outline_rounded,
                     label: '评论',
                     value: formatCompactCount(stats.comments),
-                    hint: '评论管理后续开放',
-                    onTap: onCommentsUnavailable,
+                    hint: '查看评论管理',
+                    onTap: onOpenComments,
                   ),
                 ),
                 SizedBox(
@@ -284,7 +295,7 @@ class _DashboardContent extends StatelessWidget {
                     accent:
                         data.pendingComments != null &&
                         data.pendingComments! > 0,
-                    onTap: onCommentsUnavailable,
+                    onTap: onOpenPendingComments,
                   ),
                 ),
               ],
@@ -357,12 +368,12 @@ class _DashboardContent extends StatelessWidget {
             title: '近期评论',
             subtitle: '最新 5 条评论动态',
             actionLabel: '查看全部',
-            onAction: onCommentsUnavailable,
+            onAction: onOpenComments,
           ),
           const SizedBox(height: 8),
           SegmentedList(
             itemCount: data.recentComments.length,
-            onTap: (_) => onCommentsUnavailable(),
+            onTap: (index) => onOpenRecentComment(data.recentComments[index]),
             itemBuilder: (context, index) => _RecentCommentTile(
               comment: data.recentComments[index],
               session: session,
@@ -777,7 +788,7 @@ class _RecentPostTile extends StatelessWidget {
 class _RecentCommentTile extends StatelessWidget {
   const _RecentCommentTile({required this.comment, required this.session});
 
-  final HaloCommentSummary comment;
+  final HaloComment comment;
   final HaloSession session;
 
   @override

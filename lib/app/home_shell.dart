@@ -1,12 +1,17 @@
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../controllers/attachment_controller.dart';
+import '../controllers/comment_list_controller.dart';
 import '../controllers/dashboard_controller.dart';
 import '../controllers/post_list_controller.dart';
+import '../features/attachments/attachment_screen.dart';
+import '../features/comments/comment_list_screen.dart';
 import '../features/dashboard/dashboard_screen.dart';
 import '../features/editor/editor_screen.dart';
 import '../features/posts/post_list_screen.dart';
 import '../features/posts/widgets/new_post_sheet.dart';
+import '../models/halo_comment.dart';
 import '../models/halo_post.dart';
 import '../services/halo_api.dart';
 import '../widgets/app_feedback.dart';
@@ -25,7 +30,13 @@ class _HomeShellState extends State<HomeShell> {
   late final HaloApi _api;
   late final DashboardController _dashboard;
   late final PostListController _posts;
+  late final CommentListController _comments;
+  late final AttachmentController _attachments;
   final Set<int> _visitedTabs = <int>{0};
+  final ValueNotifier<CommentOpenRequest?> _commentOpenRequest = ValueNotifier(
+    null,
+  );
+  int _commentRequestId = 0;
   int _tabIndex = 0;
   bool _creatingPost = false;
 
@@ -38,13 +49,18 @@ class _HomeShellState extends State<HomeShell> {
       storage: widget.controller.storage,
     );
     _posts = PostListController(api: _api);
+    _comments = CommentListController(api: _api);
+    _attachments = AttachmentController(api: _api);
     _dashboard.load();
   }
 
   @override
   void dispose() {
+    _commentOpenRequest.dispose();
     _dashboard.dispose();
     _posts.dispose();
+    _comments.dispose();
+    _attachments.dispose();
     super.dispose();
   }
 
@@ -54,7 +70,19 @@ class _HomeShellState extends State<HomeShell> {
       _tabIndex = index;
       _visitedTabs.add(index);
     });
-    if (index == 1) _posts.ensureLoaded();
+    switch (index) {
+      case 1:
+        _posts.ensureLoaded();
+        break;
+      case 2:
+        _comments.ensureLoaded();
+        break;
+      case 3:
+        _attachments.ensureLoaded();
+        break;
+      case 0:
+        break;
+    }
   }
 
   Future<void> _refreshAll() async {
@@ -66,6 +94,26 @@ class _HomeShellState extends State<HomeShell> {
 
   void _onListDataChanged() {
     _dashboard.refresh();
+  }
+
+  void _onCommentsChanged() {
+    _dashboard.refresh();
+  }
+
+  void _openComments({CommentStatusFilter? filter, HaloComment? detail}) {
+    if (filter != null) {
+      _comments.setStatus(filter);
+    }
+    _selectTab(2);
+    if (detail != null) {
+      final request = CommentOpenRequest(
+        id: ++_commentRequestId,
+        comment: detail,
+      );
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _commentOpenRequest.value = request;
+      });
+    }
   }
 
   Future<void> _openEditor(HaloPostSummary post) async {
@@ -127,6 +175,11 @@ class _HomeShellState extends State<HomeShell> {
             onOpenPosts: () => _selectTab(1),
             onCreatePost: _createPost,
             onOpenEditor: _openEditor,
+            onOpenComments: () =>
+                _openComments(filter: CommentStatusFilter.all),
+            onOpenPendingComments: () =>
+                _openComments(filter: CommentStatusFilter.pending),
+            onOpenRecentComment: (comment) => _openComments(detail: comment),
           ),
           if (_visitedTabs.contains(1))
             PostListScreen(
@@ -135,6 +188,22 @@ class _HomeShellState extends State<HomeShell> {
               onCreatePost: _createPost,
               onOpenEditor: _openEditor,
               onDataChanged: _onListDataChanged,
+            )
+          else
+            const SizedBox.shrink(),
+          if (_visitedTabs.contains(2))
+            CommentListScreen(
+              controller: _comments,
+              session: controller.session!,
+              onDataChanged: _onCommentsChanged,
+              openRequest: _commentOpenRequest,
+            )
+          else
+            const SizedBox.shrink(),
+          if (_visitedTabs.contains(3))
+            AttachmentScreen(
+              controller: _attachments,
+              session: controller.session!,
             )
           else
             const SizedBox.shrink(),
@@ -153,6 +222,16 @@ class _HomeShellState extends State<HomeShell> {
             icon: Icon(Icons.article_outlined),
             selectedIcon: Icon(Icons.article_rounded),
             label: '文章',
+          ),
+          M3ENavigationBarDestination(
+            icon: Icon(Icons.forum_outlined),
+            selectedIcon: Icon(Icons.forum_rounded),
+            label: '评论',
+          ),
+          M3ENavigationBarDestination(
+            icon: Icon(Icons.attach_file_outlined),
+            selectedIcon: Icon(Icons.attach_file_rounded),
+            label: '附件',
           ),
         ],
       ),

@@ -2,20 +2,22 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:minihalo/app/app_controller.dart';
 import 'package:minihalo/main.dart';
-import 'package:minihalo/models/halo_comment_summary.dart';
+import 'package:minihalo/models/halo_attachment.dart';
+import 'package:minihalo/models/halo_comment.dart';
 import 'package:minihalo/models/halo_post.dart';
 import 'package:minihalo/models/halo_session.dart';
 import 'package:minihalo/models/halo_stats.dart';
 import 'package:minihalo/models/halo_taxonomy.dart';
 import 'package:minihalo/services/auth_storage_service.dart';
-import 'package:minihalo/services/halo_api.dart';
+
+import 'support/stub_halo_api.dart';
 
 class _NoopStorage extends AuthStorageService {
   @override
   Future<String?> loadLastPostName() async => null;
 }
 
-class _SmokeApi implements HaloApi {
+class _SmokeApi extends StubHaloApi {
   final posts = <HaloPostSummary>[
     HaloPostSummary(
       name: 'post-1',
@@ -40,6 +42,58 @@ class _SmokeApi implements HaloApi {
     ),
   ];
 
+  final comments = <HaloComment>[
+    HaloComment(
+      name: 'comment-1',
+      authorName: '读者甲',
+      content: '写得很清楚，感谢分享！',
+      subjectTitle: 'Flutter 混合编辑器实践',
+      createdAt: DateTime.now().subtract(const Duration(minutes: 30)),
+      approved: false,
+      replyCount: 1,
+      pendingReplyCount: 1,
+      permalink: 'https://example.com/comments/1',
+    ),
+    HaloComment(
+      name: 'comment-2',
+      authorName: '读者乙',
+      content: '期待下一篇内容。',
+      subjectTitle: '周末随笔',
+      createdAt: DateTime.now().subtract(const Duration(hours: 2)),
+      approved: true,
+      permalink: 'https://example.com/comments/2',
+    ),
+  ];
+
+  final attachments = <HaloAttachment>[
+    HaloAttachment(
+      name: 'att-1',
+      displayName: 'Halo 使用手册.pdf',
+      mediaType: 'application/pdf',
+      size: 123456,
+      policyName: 'local',
+      groupName: 'group-1',
+      permalink: '/upload/manual.pdf',
+      createdAt: DateTime.now().subtract(const Duration(hours: 1)),
+    ),
+    HaloAttachment(
+      name: 'att-2',
+      displayName: '封面图.png',
+      mediaType: 'image/png',
+      size: 98234,
+      policyName: 'local',
+      permalink: '/upload/cover.png',
+      createdAt: DateTime.now().subtract(const Duration(days: 1)),
+    ),
+  ];
+
+  final policies = const [
+    HaloAttachmentPolicy(name: 'local', displayName: '本地存储'),
+  ];
+  final groups = const [
+    HaloAttachmentGroup(name: 'group-1', displayName: '文章插图'),
+  ];
+
   @override
   Future<HaloSession> fetchCurrentUser() async =>
       const HaloSession(siteUrl: 'https://example.com', displayName: '站长');
@@ -56,12 +110,97 @@ class _SmokeApi implements HaloApi {
 
   @override
   Future<HaloCommentStatusCounts> fetchCommentStatusCounts() async {
-    return const HaloCommentStatusCounts(all: 5, approved: 3, pending: 2);
+    return const HaloCommentStatusCounts(all: 2, approved: 1, pending: 1);
   }
 
   @override
-  Future<List<HaloCommentSummary>> fetchRecentComments({int size = 5}) async {
-    return const [];
+  Future<List<HaloComment>> fetchRecentComments({int size = 5}) async {
+    return comments.take(size).toList(growable: false);
+  }
+
+  @override
+  Future<HaloCommentPage> fetchComments(CommentQuery query) async {
+    var list = comments.where((comment) {
+      switch (query.status) {
+        case CommentStatusFilter.pending:
+          return !comment.approved && !comment.hidden;
+        case CommentStatusFilter.approved:
+          return comment.approved && !comment.hidden;
+        case CommentStatusFilter.hidden:
+          return comment.hidden;
+        case CommentStatusFilter.all:
+          return true;
+      }
+    }).toList();
+    if (query.keyword.isNotEmpty) {
+      list = list
+          .where(
+            (comment) =>
+                comment.content.contains(query.keyword) ||
+                comment.authorName.contains(query.keyword),
+          )
+          .toList();
+    }
+    final start = (query.page - 1) * query.size;
+    final end = (start + query.size).clamp(0, list.length);
+    return HaloCommentPage(
+      items: start >= list.length ? const [] : list.sublist(start, end),
+      total: list.length,
+      page: query.page,
+      size: query.size,
+      hasNext: end < list.length,
+    );
+  }
+
+  @override
+  Future<HaloReplyPage> fetchReplies(
+    String commentName, {
+    int page = 1,
+    int size = 50,
+  }) async {
+    return HaloReplyPage(
+      items: const [],
+      total: 0,
+      page: page,
+      size: size,
+      hasNext: false,
+    );
+  }
+
+  @override
+  Future<void> updateCommentFlags(
+    String name, {
+    bool? approved,
+    bool? hidden,
+  }) async {
+    final index = comments.indexWhere((item) => item.name == name);
+    if (index >= 0) {
+      comments[index] = comments[index].copyWith(
+        approved: approved,
+        hidden: hidden,
+      );
+    }
+  }
+
+  @override
+  Future<List<HaloAttachmentPolicy>> fetchStoragePolicies() async => policies;
+
+  @override
+  Future<List<HaloAttachmentGroup>> fetchAttachmentGroups() async => groups;
+
+  @override
+  Future<HaloAttachmentPage> fetchAttachments(AttachmentQuery query) async {
+    final start = (query.page - 1) * query.size;
+    final end = (start + query.size).clamp(0, attachments.length);
+    return HaloAttachmentPage(
+      items: start >= attachments.length
+          ? const []
+          : attachments.sublist(start, end),
+      total: attachments.length,
+      page: query.page,
+      size: query.size,
+      hasNext: end < attachments.length,
+    );
   }
 
   @override
@@ -87,8 +226,10 @@ class _SmokeApi implements HaloApi {
 
   @override
   Future<List<HaloCategory>> fetchCategories() async => const [];
+
   @override
   Future<List<HaloTag>> fetchTags() async => const [];
+
   @override
   Future<HaloPostContent> fetchPostHeadContent(String name) async {
     return const HaloPostContent(
@@ -127,35 +268,47 @@ class _SmokeApi implements HaloApi {
 
   @override
   Future<void> publishPost(String name, {String? headSnapshot}) async {}
+
   @override
   Future<void> unpublishPost(String name) async {}
+
   @override
   Future<void> recyclePost(String name) async {}
+
   @override
   Future<void> restorePost(String name) async {}
+
   @override
   Future<void> deletePostPermanently(String name) async {}
 }
 
+Future<void> _pumpApp(WidgetTester tester, AppController controller) async {
+  await tester.pumpWidget(MiniHaloApp(controller: controller));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 900));
+}
+
+AppController _loggedInController() {
+  final controller = AppController(storage: _NoopStorage());
+  controller.initializing = false;
+  controller.session = const HaloSession(
+    siteUrl: 'https://example.com',
+    displayName: '站长',
+  );
+  controller.api = _SmokeApi();
+  return controller;
+}
+
 void main() {
-  testWidgets('已登录外壳在 320 宽度下可渲染仪表盘并切换到文章列表', (tester) async {
+  testWidgets('已登录外壳在 320 宽度下可渲染仪表盘、主题切换与文章筛选', (tester) async {
     tester.view.physicalSize = const Size(320, 640);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final controller = AppController(storage: _NoopStorage());
-    controller.initializing = false;
-    controller.session = const HaloSession(
-      siteUrl: 'https://example.com',
-      displayName: '站长',
-    );
-    controller.api = _SmokeApi();
+    final controller = _loggedInController();
     addTearDown(controller.dispose);
-
-    await tester.pumpWidget(MiniHaloApp(controller: controller));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 900));
+    await _pumpApp(tester, controller);
 
     expect(tester.takeException(), isNull);
     expect(find.text('写新文章'), findsOneWidget);
@@ -187,7 +340,6 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.text('搜索标题、别名或摘要'), findsOneWidget);
-    expect(find.text('Flutter 混合编辑器实践'), findsOneWidget);
     expect(find.text('新建文章'), findsOneWidget);
 
     await tester.tap(find.text('筛选'));
@@ -196,6 +348,120 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('筛选与排序'), findsOneWidget);
     expect(find.text('标签'), findsOneWidget);
+  });
+
+  testWidgets('四 Tab 联动：待审核跳转、附件网格/列表与详情面板', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = _loggedInController();
+    addTearDown(controller.dispose);
+    await _pumpApp(tester, controller);
+
+    await tester.tap(find.text('待审核评论'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 900));
+    expect(tester.takeException(), isNull);
+    expect(find.text('写得很清楚，感谢分享！'), findsOneWidget);
+    expect(find.text('期待下一篇内容。'), findsNothing);
+    expect(find.text('待审核 1'), findsWidgets);
+
+    await tester.tap(find.text('写得很清楚，感谢分享！'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(tester.takeException(), isNull);
+    expect(find.text('评论详情'), findsOneWidget);
+    expect(find.textContaining('回复 读者甲'), findsOneWidget);
+    await tester.tap(find.byTooltip('关闭'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    await tester.tap(find.byIcon(Icons.attach_file_outlined));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 900));
+    expect(tester.takeException(), isNull);
+    expect(find.text('Halo 使用手册.pdf'), findsOneWidget);
+    expect(find.text('封面图.png'), findsOneWidget);
+
+    await tester.tap(find.text('Halo 使用手册.pdf'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(tester.takeException(), isNull);
+    expect(find.text('附件详情'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('复制 Markdown'),
+      220,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(tester.takeException(), isNull);
+    expect(find.text('复制 Markdown'), findsOneWidget);
+    expect(find.text('文章插图'), findsWidgets);
+
+    await tester.tap(find.byTooltip('关闭'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    await tester.tap(find.byTooltip('列表视图'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.takeException(), isNull);
+    expect(find.textContaining('文章插图 · 本地存储'), findsOneWidget);
+
+    await tester.tap(find.text('上传'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 650));
+    expect(tester.takeException(), isNull);
+    expect(find.text('上传附件'), findsOneWidget);
+    expect(find.text('从相册'), findsOneWidget);
+    expect(find.text('拍照上传'), findsOneWidget);
+    expect(find.text('选择文件'), findsOneWidget);
+    expect(find.text('从 URL 转存'), findsOneWidget);
+    await tester.tap(find.text('关闭'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+
+    await tester.tap(find.text('筛选'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 650));
+    expect(tester.takeException(), isNull);
+    expect(find.text('筛选附件'), findsOneWidget);
+    expect(find.text('存储策略'), findsOneWidget);
+    expect(find.text('文件类型'), findsOneWidget);
+  });
+
+  testWidgets('仪表盘近期评论可直接打开评论详情', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = _loggedInController();
+    addTearDown(controller.dispose);
+    await _pumpApp(tester, controller);
+
+    await tester.scrollUntilVisible(
+      find.text('近期评论'),
+      280,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pump();
+    await tester.scrollUntilVisible(
+      find.text('写得很清楚，感谢分享！'),
+      220,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(find.text('写得很清楚，感谢分享！'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 900));
+    await tester.pump(const Duration(milliseconds: 600));
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('评论详情'), findsOneWidget);
+    expect(find.textContaining('回复 读者甲'), findsOneWidget);
   });
 
   testWidgets('未登录时在 320 宽度展示无 PAT 入口的 WebView 登录页', (tester) async {

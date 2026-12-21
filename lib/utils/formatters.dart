@@ -9,6 +9,21 @@ String formatCompactCount(int? value) {
   return '${text.endsWith('.0') ? text.substring(0, text.length - 2) : text}亿';
 }
 
+String formatFileSize(int bytes) {
+  if (bytes < 0) return '-';
+  if (bytes < 1024) return '$bytes B';
+  final kb = bytes / 1024;
+  if (kb < 1024) {
+    return '${kb.toStringAsFixed(kb >= 100 ? 0 : 1)} KB';
+  }
+  final mb = kb / 1024;
+  if (mb < 1024) {
+    return '${mb.toStringAsFixed(mb >= 100 ? 0 : 1)} MB';
+  }
+  final gb = mb / 1024;
+  return '${gb.toStringAsFixed(2)} GB';
+}
+
 String formatRelativeTime(DateTime? value, {DateTime? now}) {
   if (value == null) return '-';
   final local = value.toLocal();

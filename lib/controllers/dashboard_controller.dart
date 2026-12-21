@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart' show ChangeNotifier;
 
-import '../models/halo_comment_summary.dart';
+import '../models/halo_comment.dart';
 import '../models/halo_post.dart';
 import '../models/halo_stats.dart';
 import '../services/auth_storage_service.dart';
@@ -20,7 +20,7 @@ class DashboardData {
   final HaloDashboardStats stats;
   final int? pendingComments;
   final List<HaloPostSummary> recentPosts;
-  final List<HaloCommentSummary> recentComments;
+  final List<HaloComment> recentComments;
   final HaloPostSummary? continuePost;
 }
 
@@ -68,7 +68,7 @@ class DashboardController extends ChangeNotifier {
       final stats = results[0] as HaloDashboardStats;
       final page = results[1] as HaloPostPage;
       final pending = results[2] as int?;
-      final comments = results[3] as List<HaloCommentSummary>;
+      final comments = results[3] as List<HaloComment>;
       final continueResult = results[4] as _ContinueResult;
 
       data = DashboardData(
@@ -111,7 +111,7 @@ class DashboardController extends ChangeNotifier {
     }
   }
 
-  Future<List<HaloCommentSummary>> _loadRecentComments() async {
+  Future<List<HaloComment>> _loadRecentComments() async {
     try {
       return await api.fetchRecentComments(size: 5);
     } catch (_) {

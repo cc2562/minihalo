@@ -2,13 +2,13 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:minihalo/controllers/post_list_controller.dart';
-import 'package:minihalo/models/halo_comment_summary.dart';
 import 'package:minihalo/models/halo_post.dart';
 import 'package:minihalo/models/halo_session.dart';
 import 'package:minihalo/models/halo_stats.dart';
 import 'package:minihalo/models/halo_taxonomy.dart';
-import 'package:minihalo/services/halo_api.dart';
 import 'package:minihalo/services/halo_api_service.dart';
+
+import 'support/stub_halo_api.dart';
 
 typedef FetchPostsHandler = Future<HaloPostPage> Function(
   PostQuery query,
@@ -55,7 +55,7 @@ HaloPostPage _slicePage(List<HaloPostSummary> posts, PostQuery query) {
   );
 }
 
-class FakeHaloApi implements HaloApi {
+class FakeHaloApi extends StubHaloApi {
   FakeHaloApi(this.serverPosts);
 
   List<HaloPostSummary> serverPosts;
@@ -111,11 +111,6 @@ class FakeHaloApi implements HaloApi {
   @override
   Future<HaloCommentStatusCounts> fetchCommentStatusCounts() async {
     return const HaloCommentStatusCounts();
-  }
-
-  @override
-  Future<List<HaloCommentSummary>> fetchRecentComments({int size = 5}) async {
-    return const [];
   }
 
   @override

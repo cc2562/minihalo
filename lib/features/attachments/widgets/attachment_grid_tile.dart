@@ -1,0 +1,137 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../../models/halo_attachment.dart';
+import '../../../models/halo_session.dart';
+import '../../../utils/formatters.dart';
+import '../../../widgets/halo_image.dart';
+
+class AttachmentGridTile extends StatelessWidget {
+  const AttachmentGridTile({
+    super.key,
+    required this.attachment,
+    required this.session,
+  });
+
+  final HaloAttachment attachment;
+  final HaloSession session;
+
+  IconData get _fallbackIcon {
+    if (attachment.isVideo) return Icons.videocam_outlined;
+    if (attachment.isAudio) return Icons.audiotrack_rounded;
+    if (attachment.mediaType.toLowerCase() == 'application/pdf') {
+      return Icons.picture_as_pdf_outlined;
+    }
+    if (attachment.isDocument) return Icons.description_outlined;
+    return Icons.insert_drive_file_outlined;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final previewUrl = session.resolveAssetUrl(
+      attachment.bestThumbnail ?? attachment.permalink,
+    );
+    return Container(
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (attachment.isImage && previewUrl != null)
+                  HaloImage(
+                    url: previewUrl,
+                    siteUrl: session.siteUrl,
+                    fit: BoxFit.cover,
+                    borderRadius: BorderRadius.zero,
+                    fallbackIcon: Icons.broken_image_outlined,
+                  )
+                else
+                  Container(
+                    color: colors.surfaceContainerHigh,
+                    child: Icon(
+                      _fallbackIcon,
+                      size: 38,
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                if (attachment.isVideo)
+                  Center(
+                    child: Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.55),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.play_arrow_rounded,
+                        color: Colors.white,
+                        size: 24,
+                      ),
+                    ),
+                  ),
+                Positioned(
+                  left: 6,
+                  top: 6,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2.5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.58),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      attachment.extension,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 7, 8, 7),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  attachment.displayName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  formatFileSize(attachment.size),
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

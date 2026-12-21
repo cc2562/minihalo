@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
 import 'package:in_app_webview_flutter/flutter_inappwebview.dart';
 
-import '../models/halo_comment_summary.dart';
+import '../models/halo_attachment.dart';
+import '../models/halo_comment.dart';
 import '../models/halo_post.dart';
 import '../models/halo_session.dart';
 import '../models/halo_stats.dart';
@@ -200,7 +202,7 @@ class HaloApiService implements HaloApi {
   }
 
   @override
-  Future<List<HaloCommentSummary>> fetchRecentComments({int size = 5}) {
+  Future<List<HaloComment>> fetchRecentComments({int size = 5}) {
     return _guard(() async {
       final data = await _getMap(
         '/apis/api.console.halo.run/v1alpha1/comments',
@@ -208,7 +210,7 @@ class HaloApiService implements HaloApi {
         fallback: '获取近期评论失败',
       );
       return jsonMapList(data['items'])
-          .map(HaloCommentSummary.fromJson)
+          .map(HaloComment.fromListedJson)
           .where((comment) => comment.name.isNotEmpty)
           .toList(growable: false);
     }, '获取近期评论失败');
@@ -478,6 +480,581 @@ class HaloApiService implements HaloApi {
     }, '彻底删除文章失败');
   }
 
+  static String renderPlainTextHtml(String raw) {
+    final escaped = raw
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#39;')
+        .replaceAll('\r\n', '\n')
+        .replaceAll('\n', '<br>');
+    return '<p>$escaped</p>';
+  }
+
+  static Map<String, dynamic> buildCommentListParams(CommentQuery query) {
+    final params = <String, dynamic>{
+      'page': query.page,
+      'size': query.size,
+      'sort': 'metadata.creationTimestamp,desc',
+    };
+    final keyword = query.keyword.trim();
+    if (keyword.isNotEmpty) params['keyword'] = keyword;
+    switch (query.status) {
+      case CommentStatusFilter.pending:
+        params['approved'] = 'false';
+      case CommentStatusFilter.approved:
+        params['approved'] = 'true';
+      case CommentStatusFilter.all:
+      case CommentStatusFilter.hidden:
+        break;
+    }
+    return params;
+  }
+
+  @override
+  Future<HaloCommentPage> fetchComments(CommentQuery query) {
+    return _guard(() async {
+      if (query.status == CommentStatusFilter.hidden) {
+        return _scanHiddenComments(query);
+      }
+      final data = await _getMap(
+        '/apis/api.console.halo.run/v1alpha1/comments',
+        query: buildCommentListParams(query),
+        fallback: '获取评论列表失败',
+      );
+      return HaloCommentPage.fromJson(
+        data,
+        requestedPage: query.page,
+        requestedSize: query.size,
+      );
+    }, '获取评论列表失败');
+  }
+
+  Future<HaloCommentPage> _scanHiddenComments(CommentQuery query) async {
+    final all = <HaloComment>[];
+    var page = 1;
+    var completed = false;
+    while (page <= 100) {
+      final data = await _getMap(
+        '/apis/api.console.halo.run/v1alpha1/comments',
+        query: buildCommentListParams(
+          CommentQuery(
+            keyword: query.keyword,
+            status: CommentStatusFilter.all,
+            page: page,
+            size: 50,
+          ),
+        ),
+        fallback: '获取评论列表失败',
+      );
+      final parsed = HaloCommentPage.fromJson(
+        data,
+        requestedPage: page,
+        requestedSize: 50,
+      );
+      all.addAll(parsed.items);
+      if (!parsed.hasNext || parsed.items.isEmpty) {
+        completed = true;
+        break;
+      }
+      page++;
+    }
+    if (!completed) {
+      throw const HaloApiException('评论数量过多，无法完成“已隐藏”筛选，请先使用关键词缩小范围。');
+    }
+    final filtered = all
+        .where((comment) => comment.hidden)
+        .toList(growable: false);
+    final start = (query.page - 1) * query.size;
+    if (start >= filtered.length) {
+      return HaloCommentPage(
+        items: const [],
+        total: filtered.length,
+        page: query.page,
+        size: query.size,
+        hasNext: false,
+      );
+    }
+    final end = math.min(start + query.size, filtered.length);
+    return HaloCommentPage(
+      items: filtered.sublist(start, end),
+      total: filtered.length,
+      page: query.page,
+      size: query.size,
+      hasNext: end < filtered.length,
+    );
+  }
+
+  @override
+  Future<HaloReplyPage> fetchReplies(
+    String commentName, {
+    int page = 1,
+    int size = 50,
+  }) {
+    return _guard(() async {
+      final data = await _getMap(
+        '/apis/api.console.halo.run/v1alpha1/replies',
+        query: {
+          'commentName': commentName,
+          'page': page,
+          'size': size,
+          'sort': 'metadata.creationTimestamp,asc',
+        },
+        fallback: '获取回复列表失败',
+      );
+      return HaloReplyPage.fromJson(
+        data,
+        requestedPage: page,
+        requestedSize: size,
+      );
+    }, '获取回复列表失败');
+  }
+
+  @override
+  Future<HaloReply> createReply(
+    String commentName, {
+    required String raw,
+    String? quoteReply,
+  }) {
+    return _guard(() async {
+      final text = raw.trim();
+      if (text.isEmpty) {
+        throw const HaloApiException('回复内容不能为空');
+      }
+      final response = await _dio.post<dynamic>(
+        '/apis/api.console.halo.run/v1alpha1/comments/$commentName/reply',
+        data: {
+          'raw': text,
+          'content': renderPlainTextHtml(text),
+          'allowNotification': true,
+          if (quoteReply != null && quoteReply.isNotEmpty)
+            'quoteReply': quoteReply,
+        },
+      );
+      final data = response.data;
+      if (data is Map) {
+        return HaloReply.fromListedJson(jsonMap(data));
+      }
+      throw const HaloApiException('回复已发送，但服务器返回了无法识别的数据');
+    }, '发送回复失败');
+  }
+
+  Future<void> _updateContentFlags(
+    String path, {
+    bool? approved,
+    bool? hidden,
+  }) async {
+    if (approved == null && hidden == null) return;
+    final resource = await _getMap(path, fallback: '读取内容详情失败');
+    final spec = Map<String, dynamic>.from(jsonMap(resource['spec']));
+    if (approved != null) {
+      spec['approved'] = approved;
+      if (approved) {
+        spec['approvedTime'] ??= DateTime.now().toUtc().toIso8601String();
+      }
+    }
+    if (hidden != null) spec['hidden'] = hidden;
+    final updated = Map<String, dynamic>.from(resource)..['spec'] = spec;
+    await _dio.put<dynamic>(path, data: updated);
+  }
+
+  @override
+  Future<void> updateCommentFlags(String name, {bool? approved, bool? hidden}) {
+    return _guard(
+      () => _updateContentFlags(
+        '/apis/content.halo.run/v1alpha1/comments/$name',
+        approved: approved,
+        hidden: hidden,
+      ),
+      '更新评论状态失败',
+    );
+  }
+
+  @override
+  Future<void> deleteComment(String name) {
+    return _guard(() async {
+      await _dio.delete<dynamic>(
+        '/apis/content.halo.run/v1alpha1/comments/$name',
+      );
+    }, '删除评论失败');
+  }
+
+  @override
+  Future<void> updateReplyFlags(String name, {bool? approved, bool? hidden}) {
+    return _guard(
+      () => _updateContentFlags(
+        '/apis/content.halo.run/v1alpha1/replies/$name',
+        approved: approved,
+        hidden: hidden,
+      ),
+      '更新回复状态失败',
+    );
+  }
+
+  @override
+  Future<void> deleteReply(String name) {
+    return _guard(() async {
+      await _dio.delete<dynamic>(
+        '/apis/content.halo.run/v1alpha1/replies/$name',
+      );
+    }, '删除回复失败');
+  }
+
+  static Map<String, dynamic> buildAttachmentListParams(AttachmentQuery query) {
+    final params = <String, dynamic>{
+      'page': query.page,
+      'size': query.size,
+      'sort': query.sort.serverSort ?? 'metadata.creationTimestamp,desc',
+    };
+    final keyword = query.keyword.trim();
+    if (keyword.isNotEmpty) params['keyword'] = keyword;
+    if (query.ungroupedOnly && query.groupName == null) {
+      params['ungrouped'] = true;
+    }
+    switch (query.type) {
+      case AttachmentTypeFilter.image:
+        params['accepts'] = 'image/*';
+      case AttachmentTypeFilter.video:
+        params['accepts'] = 'video/*';
+      case AttachmentTypeFilter.audio:
+        params['accepts'] = 'audio/*';
+      case AttachmentTypeFilter.document:
+        params['accepts'] = 'application/*';
+      case AttachmentTypeFilter.all:
+      case AttachmentTypeFilter.other:
+        break;
+    }
+    return params;
+  }
+
+  @override
+  Future<HaloAttachmentPage> fetchAttachments(AttachmentQuery query) {
+    return _guard(() async {
+      if (!query.requiresLocalScan) {
+        final data = await _getMap(
+          '/apis/api.console.halo.run/v1alpha1/attachments',
+          query: buildAttachmentListParams(query),
+          fallback: '获取附件列表失败',
+        );
+        return HaloAttachmentPage.fromJson(
+          data,
+          requestedPage: query.page,
+          requestedSize: query.size,
+        );
+      }
+      return _scanAttachments(query);
+    }, '获取附件列表失败');
+  }
+
+  Future<HaloAttachmentPage> _scanAttachments(AttachmentQuery query) async {
+    final base = query.toServerQuery(page: 1, size: 50);
+    final all = <HaloAttachment>[];
+    var page = 1;
+    var completed = false;
+    while (page <= 100) {
+      final data = await _getMap(
+        '/apis/api.console.halo.run/v1alpha1/attachments',
+        query: buildAttachmentListParams(base.copyWith(page: page, size: 50)),
+        fallback: '获取附件列表失败',
+      );
+      final parsed = HaloAttachmentPage.fromJson(
+        data,
+        requestedPage: page,
+        requestedSize: 50,
+      );
+      all.addAll(parsed.items);
+      if (!parsed.hasNext || parsed.items.isEmpty) {
+        completed = true;
+        break;
+      }
+      page++;
+    }
+    if (!completed) {
+      throw const HaloApiException('附件数量过多，无法完成当前筛选，请先使用关键词缩小范围。');
+    }
+    final filtered = all
+        .where((attachment) => _matchesAttachment(attachment, query))
+        .toList(growable: false);
+    final sorted = List<HaloAttachment>.from(filtered);
+    _sortAttachments(sorted, query.sort);
+    final start = (query.page - 1) * query.size;
+    if (start >= sorted.length) {
+      return HaloAttachmentPage(
+        items: const [],
+        total: sorted.length,
+        page: query.page,
+        size: query.size,
+        hasNext: false,
+      );
+    }
+    final end = math.min(start + query.size, sorted.length);
+    return HaloAttachmentPage(
+      items: sorted.sublist(start, end),
+      total: sorted.length,
+      page: query.page,
+      size: query.size,
+      hasNext: end < sorted.length,
+    );
+  }
+
+  bool _matchesAttachment(HaloAttachment attachment, AttachmentQuery query) {
+    if (query.policyName != null && attachment.policyName != query.policyName) {
+      return false;
+    }
+    if (query.groupName != null && attachment.groupName != query.groupName) {
+      return false;
+    }
+    if (query.ungroupedOnly &&
+        attachment.groupName != null &&
+        attachment.groupName!.isNotEmpty) {
+      return false;
+    }
+    switch (query.type) {
+      case AttachmentTypeFilter.all:
+        return true;
+      case AttachmentTypeFilter.image:
+        return attachment.isImage;
+      case AttachmentTypeFilter.video:
+        return attachment.isVideo;
+      case AttachmentTypeFilter.audio:
+        return attachment.isAudio;
+      case AttachmentTypeFilter.document:
+        return attachment.isDocument;
+      case AttachmentTypeFilter.other:
+        return !attachment.isImage &&
+            !attachment.isVideo &&
+            !attachment.isAudio &&
+            !attachment.isDocument;
+    }
+  }
+
+  void _sortAttachments(List<HaloAttachment> items, AttachmentSort sort) {
+    int byDate(HaloAttachment a, HaloAttachment b) {
+      final left = a.createdAt;
+      final right = b.createdAt;
+      if (left == null && right == null) return 0;
+      if (left == null) return 1;
+      if (right == null) return -1;
+      return left.compareTo(right);
+    }
+
+    int compare(HaloAttachment a, HaloAttachment b) {
+      switch (sort) {
+        case AttachmentSort.newest:
+          return byDate(b, a);
+        case AttachmentSort.oldest:
+          return byDate(a, b);
+        case AttachmentSort.largest:
+          return b.size.compareTo(a.size);
+        case AttachmentSort.smallest:
+          return a.size.compareTo(b.size);
+        case AttachmentSort.nameAsc:
+          return a.displayName.toLowerCase().compareTo(
+            b.displayName.toLowerCase(),
+          );
+        case AttachmentSort.nameDesc:
+          return b.displayName.toLowerCase().compareTo(
+            a.displayName.toLowerCase(),
+          );
+      }
+    }
+
+    items.sort(compare);
+  }
+
+  @override
+  Future<List<HaloAttachmentPolicy>> fetchStoragePolicies() {
+    return _guard(() async {
+      final items = await _fetchAllPages(
+        '/apis/storage.halo.run/v1alpha1/policies',
+      );
+      return items
+          .map(HaloAttachmentPolicy.fromJson)
+          .where((policy) => policy.name.isNotEmpty)
+          .toList(growable: false);
+    }, '获取存储策略失败');
+  }
+
+  @override
+  Future<List<HaloAttachmentGroup>> fetchAttachmentGroups() {
+    return _guard(() async {
+      final items = await _fetchAllPages(
+        '/apis/storage.halo.run/v1alpha1/groups',
+      );
+      final groups = items
+          .map(HaloAttachmentGroup.fromJson)
+          .where((group) => group.name.isNotEmpty)
+          .toList();
+      groups.sort((a, b) {
+        final left = a.createdAt;
+        final right = b.createdAt;
+        if (left != null && right != null) {
+          final compared = left.compareTo(right);
+          if (compared != 0) return compared;
+        }
+        return a.displayName.toLowerCase().compareTo(
+          b.displayName.toLowerCase(),
+        );
+      });
+      return groups;
+    }, '获取附件分组失败');
+  }
+
+  @override
+  Future<HaloAttachmentGroup> createAttachmentGroup(String displayName) {
+    return _guard(() async {
+      final name = displayName.trim();
+      if (name.isEmpty) throw const HaloApiException('分组名称不能为空');
+      final response = await _dio.post<dynamic>(
+        '/apis/storage.halo.run/v1alpha1/groups',
+        data: {
+          'apiVersion': 'storage.halo.run/v1alpha1',
+          'kind': 'Group',
+          'metadata': {'generateName': 'attachment-group-'},
+          'spec': {'displayName': name},
+        },
+      );
+      final data = response.data;
+      if (data is Map) return HaloAttachmentGroup.fromJson(jsonMap(data));
+      throw const HaloApiException('分组已创建，但服务器返回了无法识别的数据');
+    }, '新建附件分组失败');
+  }
+
+  @override
+  Future<HaloAttachmentGroup> renameAttachmentGroup(
+    String name,
+    String displayName,
+  ) {
+    return _guard(() async {
+      final nextName = displayName.trim();
+      if (nextName.isEmpty) throw const HaloApiException('分组名称不能为空');
+      final path = '/apis/storage.halo.run/v1alpha1/groups/$name';
+      final data = await _getMap(path, fallback: '读取附件分组失败');
+      final spec = Map<String, dynamic>.from(jsonMap(data['spec']));
+      spec['displayName'] = nextName;
+      final updated = Map<String, dynamic>.from(data)..['spec'] = spec;
+      final response = await _dio.put<dynamic>(path, data: updated);
+      final body = response.data;
+      return HaloAttachmentGroup.fromJson(
+        body is Map ? jsonMap(body) : updated,
+      );
+    }, '重命名附件分组失败');
+  }
+
+  @override
+  Future<void> deleteAttachmentGroup(String name) {
+    return _guard(() async {
+      await _dio.delete<dynamic>(
+        '/apis/storage.halo.run/v1alpha1/groups/$name',
+      );
+    }, '删除附件分组失败');
+  }
+
+  @override
+  Future<HaloAttachment> updateAttachment(
+    String name, {
+    String? displayName,
+    String? groupName,
+    bool clearGroup = false,
+  }) {
+    return _guard(() async {
+      final path = '/apis/storage.halo.run/v1alpha1/attachments/$name';
+      final data = await _getMap(path, fallback: '读取附件详情失败');
+      final spec = Map<String, dynamic>.from(jsonMap(data['spec']));
+      final trimmedName = displayName?.trim();
+      if (trimmedName != null && trimmedName.isNotEmpty) {
+        spec['displayName'] = trimmedName;
+      }
+      if (clearGroup) {
+        spec.remove('groupName');
+      } else if (groupName != null && groupName.isNotEmpty) {
+        spec['groupName'] = groupName;
+      }
+      final updated = Map<String, dynamic>.from(data)..['spec'] = spec;
+      final response = await _dio.put<dynamic>(path, data: updated);
+      final body = response.data;
+      return HaloAttachment.fromJson(body is Map ? jsonMap(body) : updated);
+    }, '更新附件失败');
+  }
+
+  @override
+  Future<void> deleteAttachment(String name) {
+    return _guard(() async {
+      await _dio.delete<dynamic>(
+        '/apis/storage.halo.run/v1alpha1/attachments/$name',
+      );
+    }, '删除附件失败');
+  }
+
+  HaloAttachment? _parseAttachmentOrNull(Object? data) {
+    if (data is Map) {
+      final map = jsonMap(data);
+      if (map.isEmpty) return null;
+      final attachment = HaloAttachment.fromJson(map);
+      return attachment.name.isEmpty ? null : attachment;
+    }
+    return null;
+  }
+
+  @override
+  Future<HaloAttachment?> uploadAttachment({
+    required Stream<List<int>> stream,
+    required int length,
+    required String fileName,
+    required String policyName,
+    String? groupName,
+    UploadProgressCallback? onProgress,
+  }) {
+    return _guard(() async {
+      final file = MultipartFile.fromStream(
+        () => stream,
+        length,
+        filename: fileName,
+      );
+      final form = FormData.fromMap({
+        'file': file,
+        'policyName': policyName,
+        if (groupName != null && groupName.isNotEmpty) 'groupName': groupName,
+      });
+      final response = await _dio.post<dynamic>(
+        '/apis/api.console.halo.run/v1alpha1/attachments/upload',
+        data: form,
+        onSendProgress: onProgress,
+        options: Options(
+          sendTimeout: const Duration(minutes: 5),
+          receiveTimeout: const Duration(minutes: 5),
+        ),
+      );
+      return _parseAttachmentOrNull(response.data);
+    }, '上传附件失败');
+  }
+
+  @override
+  Future<HaloAttachment?> uploadAttachmentFromUrl({
+    required String url,
+    String? filename,
+    required String policyName,
+    String? groupName,
+  }) {
+    return _guard(() async {
+      final target = url.trim();
+      if (target.isEmpty) throw const HaloApiException('请输入远程文件链接');
+      final response = await _dio.post<dynamic>(
+        '/apis/api.console.halo.run/v1alpha1/attachments/-/upload-from-url',
+        data: {
+          'url': target,
+          if (filename != null && filename.trim().isNotEmpty)
+            'filename': filename.trim(),
+          'policyName': policyName,
+          if (groupName != null && groupName.isNotEmpty) 'groupName': groupName,
+        },
+        options: Options(receiveTimeout: const Duration(minutes: 2)),
+      );
+      return _parseAttachmentOrNull(response.data);
+    }, 'URL 转存失败');
+  }
+
   static HaloApiException mapDioException(
     DioException error, {
     required String fallback,
@@ -502,7 +1079,7 @@ class HaloApiService implements HaloApi {
         401 => '登录已过期，请重新登录',
         403 => '当前账号没有此操作权限',
         404 => '请求的内容不存在或已被删除',
-        409 => '文章已在其他地方更新，请刷新后重试',
+        409 => '内容已在其他地方更新，请刷新后重试',
         >= 500 => 'Halo 服务暂时不可用，请稍后重试',
         _ => detail ?? '$fallback（状态码 $status）',
       };
