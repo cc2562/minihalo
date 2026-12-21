@@ -104,6 +104,7 @@ class HaloPostSummary {
     this.deleted = false,
     this.pinned = false,
     this.headSnapshot,
+    this.releaseSnapshot,
     this.rawType,
     this.updateTime,
     this.publishTime,
@@ -126,6 +127,7 @@ class HaloPostSummary {
   final bool deleted;
   final bool pinned;
   final String? headSnapshot;
+  final String? releaseSnapshot;
   final String? rawType;
   final DateTime? updateTime;
   final DateTime? publishTime;
@@ -139,7 +141,13 @@ class HaloPostSummary {
   final String? ownerName;
 
   bool get isDraft => !published && !deleted;
-  bool get hasUnpublishedChanges => published && inProgress;
+  bool get hasUnpublishedChanges {
+    if (!published || deleted) return false;
+    if (inProgress) return true;
+    final head = headSnapshot?.trim() ?? '';
+    final release = releaseSnapshot?.trim() ?? '';
+    return head.isNotEmpty && release.isNotEmpty && head != release;
+  }
   bool get hasCover => (cover?.trim().isNotEmpty ?? false);
 
   String get statusLabel {
@@ -164,6 +172,7 @@ class HaloPostSummary {
     bool? deleted,
     bool? pinned,
     String? headSnapshot,
+    String? releaseSnapshot,
     String? permalink,
     String? cover,
     String? excerpt,
@@ -182,6 +191,7 @@ class HaloPostSummary {
       deleted: deleted ?? this.deleted,
       pinned: pinned ?? this.pinned,
       headSnapshot: headSnapshot ?? this.headSnapshot,
+      releaseSnapshot: releaseSnapshot ?? this.releaseSnapshot,
       rawType: rawType,
       updateTime: updateTime,
       publishTime: publishTime,
@@ -201,8 +211,8 @@ class HaloPostSummary {
     Map<String, HaloCategory> categoryFallback = const {},
     Map<String, HaloTag> tagFallback = const {},
   }) {
-    final hasWrappedPost = json['post'] is Map;
-    final post = hasWrappedPost ? jsonMap(json['post']) : json;
+    final wrapped = json['post'] ?? json['page'] ?? json['singlePage'];
+    final post = wrapped is Map ? jsonMap(wrapped) : json;
     final metadata = jsonMap(post['metadata']);
     final spec = jsonMap(post['spec']);
     final status = jsonMap(post['status']);
@@ -282,6 +292,7 @@ class HaloPostSummary {
       deleted: deleted,
       pinned: jsonBool(spec['pinned']),
       headSnapshot: jsonString(spec['headSnapshot']),
+      releaseSnapshot: jsonString(spec['releaseSnapshot']),
       rawType: jsonString(spec['rawType']),
       updateTime: jsonDate(lastModifyRaw),
       publishTime: jsonDate(spec['publishTime']),

@@ -7,17 +7,27 @@ import '../models/halo_session.dart';
 import '../services/auth_storage_service.dart';
 import '../services/halo_api.dart';
 import '../services/halo_api_service.dart';
+import '../services/local_draft_service.dart';
+import '../services/settings_storage_service.dart';
 
 class AppController extends ChangeNotifier {
-  AppController({AuthStorageService? storage})
-    : storage = storage ?? AuthStorageService();
+  AppController({
+    AuthStorageService? storage,
+    SettingsStorageService? settingsStorage,
+    LocalDraftService? localDrafts,
+  }) : storage = storage ?? AuthStorageService(),
+       settingsStorage = settingsStorage ?? SettingsStorageService(),
+       localDrafts = localDrafts ?? LocalDraftService();
 
   final AuthStorageService storage;
+  final SettingsStorageService settingsStorage;
+  final LocalDraftService localDrafts;
 
   bool initializing = true;
   HaloSession? session;
   HaloApi? api;
   ThemeMode themeMode = ThemeMode.system;
+  EditorPreferences editorPreferences = const EditorPreferences();
   String? authNotice;
 
   bool _clearingSession = false;
@@ -35,6 +45,15 @@ class AppController extends ChangeNotifier {
   Future<void> initialize() async {
     try {
       themeMode = await storage.loadThemeMode();
+    } catch (_) {
+      themeMode = ThemeMode.system;
+    }
+    try {
+      editorPreferences = await settingsStorage.load();
+    } catch (_) {
+      editorPreferences = const EditorPreferences();
+    }
+    try {
       final restored = await storage.loadSession();
       if (restored != null) {
         session = restored;
@@ -102,6 +121,16 @@ class AppController extends ChangeNotifier {
     notifyListeners();
     try {
       await storage.saveThemeMode(mode);
+    } catch (_) {
+      // Keep the in-memory preference for this run.
+    }
+  }
+
+  Future<void> updateEditorPreferences(EditorPreferences next) async {
+    editorPreferences = next;
+    notifyListeners();
+    try {
+      await settingsStorage.save(next);
     } catch (_) {
       // Keep the in-memory preference for this run.
     }

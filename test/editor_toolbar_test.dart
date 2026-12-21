@@ -58,6 +58,7 @@ EditorBridgeController _readyBridge() {
 Widget _harness(
   EditorBridgeController bridge, {
   Future<void> Function()? onEditLink,
+  Future<void> Function()? onInsertImage,
 }) {
   return MaterialApp(
     home: Scaffold(
@@ -67,11 +68,29 @@ Widget _harness(
           NativeEditorToolbar(
             controller: bridge,
             onEditLink: onEditLink ?? () async {},
+            onInsertImage: onInsertImage,
           ),
         ],
       ),
     ),
   );
+}
+
+class _BlurTrackingBridge extends EditorBridgeController {
+  _BlurTrackingBridge() {
+    isReady = true;
+    capabilities = const EditorCapabilities(
+      layer: EditorBridgeLayer.tiptap,
+      hasTiptap: true,
+    );
+  }
+
+  int blurCalls = 0;
+
+  @override
+  Future<void> blur() async {
+    blurCalls++;
+  }
 }
 
 void main() {
@@ -128,6 +147,33 @@ void main() {
     expect(find.text('提示框'), findsOneWidget);
     expect(find.text('信息卡片'), findsOneWidget);
     expect(find.text('音频'), findsOneWidget);
+  });
+
+  testWidgets('点击图片按钮先收起编辑器键盘再打开插入菜单', (tester) async {
+    tester.view.physicalSize = const Size(1400, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final bridge = _BlurTrackingBridge();
+    addTearDown(bridge.dispose);
+    var insertTapped = false;
+    await tester.pumpWidget(
+      _harness(
+        bridge,
+        onEditLink: () async {},
+        onInsertImage: () async {
+          insertTapped = true;
+        },
+      ),
+    );
+    await tester.pump();
+
+    await tester.tap(find.byTooltip('插入/上传图片'));
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(tester.takeException(), isNull);
+    expect(bridge.blurCalls, 1);
+    expect(insertTapped, isTrue);
   });
 
   testWidgets('工具栏顺序：/ 在引用前，段落层级移到行内代码后', (tester) async {

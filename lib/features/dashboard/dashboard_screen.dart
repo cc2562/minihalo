@@ -26,6 +26,9 @@ class DashboardScreen extends StatelessWidget {
     required this.onOpenComments,
     required this.onOpenPendingComments,
     required this.onOpenRecentComment,
+    required this.onOpenSinglePages,
+    required this.onOpenTaxonomy,
+    required this.onOpenSettings,
   });
 
   final DashboardController controller;
@@ -39,6 +42,9 @@ class DashboardScreen extends StatelessWidget {
   final VoidCallback onOpenComments;
   final VoidCallback onOpenPendingComments;
   final ValueChanged<HaloComment> onOpenRecentComment;
+  final VoidCallback onOpenSinglePages;
+  final VoidCallback onOpenTaxonomy;
+  final VoidCallback onOpenSettings;
 
   Future<void> _refresh(BuildContext context) async {
     await controller.refresh();
@@ -162,6 +168,9 @@ class DashboardScreen extends StatelessWidget {
                 onOpenComments: onOpenComments,
                 onOpenPendingComments: onOpenPendingComments,
                 onOpenRecentComment: onOpenRecentComment,
+                onOpenSinglePages: onOpenSinglePages,
+                onOpenTaxonomy: onOpenTaxonomy,
+                onOpenSettings: onOpenSettings,
               ),
             );
           },
@@ -187,6 +196,9 @@ class _DashboardContent extends StatelessWidget {
     required this.onOpenComments,
     required this.onOpenPendingComments,
     required this.onOpenRecentComment,
+    required this.onOpenSinglePages,
+    required this.onOpenTaxonomy,
+    required this.onOpenSettings,
   });
 
   final DashboardData data;
@@ -203,6 +215,9 @@ class _DashboardContent extends StatelessWidget {
   final VoidCallback onOpenComments;
   final VoidCallback onOpenPendingComments;
   final ValueChanged<HaloComment> onOpenRecentComment;
+  final VoidCallback onOpenSinglePages;
+  final VoidCallback onOpenTaxonomy;
+  final VoidCallback onOpenSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -225,9 +240,14 @@ class _DashboardContent extends StatelessWidget {
             ),
             if (refreshing)
               const Padding(
-                padding: EdgeInsets.only(right: 6),
+                padding: EdgeInsets.only(right: 2),
                 child: AppInlineLoader(size: 18),
               ),
+            IconButton(
+              tooltip: '设置',
+              onPressed: onOpenSettings,
+              icon: const Icon(Icons.settings_outlined),
+            ),
           ],
         ),
         const SizedBox(height: 12),
@@ -308,6 +328,22 @@ class _DashboardContent extends StatelessWidget {
                     label: '写新文章',
                     filled: true,
                     onTap: onCreatePost,
+                  ),
+                ),
+                SizedBox(
+                  width: width,
+                  child: _QuickAction(
+                    icon: Icons.pages_outlined,
+                    label: '单页面',
+                    onTap: onOpenSinglePages,
+                  ),
+                ),
+                SizedBox(
+                  width: width,
+                  child: _QuickAction(
+                    icon: Icons.sell_outlined,
+                    label: '分类与标签',
+                    onTap: onOpenTaxonomy,
                   ),
                 ),
                 SizedBox(

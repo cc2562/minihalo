@@ -24,6 +24,46 @@ abstract class HaloApi {
 
   Future<List<HaloTag>> fetchTags();
 
+  Future<HaloCategory> createCategory(HaloCategoryInput input);
+
+  Future<HaloCategory> updateCategory(String name, HaloCategoryInput input);
+
+  Future<void> deleteCategory(String name);
+
+  Future<HaloTag> createTag(HaloTagInput input);
+
+  Future<HaloTag> updateTag(String name, HaloTagInput input);
+
+  Future<void> deleteTag(String name);
+
+  // Single pages share the same summary/content shape as posts.
+
+  Future<HaloPostPage> fetchSinglePages(PostQuery query);
+
+  Future<HaloPostSummary?> fetchSinglePageByName(String name);
+
+  Future<HaloPostSummary> createSinglePageDraft({String? title});
+
+  Future<HaloPostContent> fetchSinglePageHeadContent(String name);
+
+  Future<HaloPostContent> saveSinglePageContent({
+    required String pageName,
+    required String htmlContent,
+    String? rawContent,
+    String? rawType,
+    String? snapshotName,
+  });
+
+  Future<void> publishSinglePage(String name, {String? headSnapshot});
+
+  Future<void> unpublishSinglePage(String name);
+
+  Future<void> recycleSinglePage(String name);
+
+  Future<void> restoreSinglePage(String name);
+
+  Future<void> deleteSinglePagePermanently(String name);
+
   Future<HaloPostContent> fetchPostHeadContent(String name);
 
   Future<HaloPostSummary> createDraft({String? title});

@@ -185,6 +185,12 @@ class EditorBridgeController extends ChangeNotifier {
   Future<void> toggleCodeBlock() => exec('codeBlock');
   Future<void> insertHorizontalRule() => exec('horizontalRule');
   Future<Map<String, dynamic>?> insertImage() => exec('insertImage');
+  Future<Map<String, dynamic>?> insertMedia(
+    List<Map<String, dynamic>> items, {
+    String mode = 'single',
+  }) => exec('insertMedia', {'items': items, 'mode': mode});
+  Future<Map<String, dynamic>?> setContent(String html) =>
+      exec('setContent', {'html': html});
   Future<Map<String, dynamic>?> insertSlash() => exec('slash');
   Future<void> undo() => exec('undo');
   Future<void> redo() => exec('redo');
@@ -252,6 +258,11 @@ class EditorBridgeController extends ChangeNotifier {
       source:
           'window.haloEditorBridge && window.haloEditorBridge.setStripped($isStripped);',
     );
+  }
+
+  Future<void> applyStrippedPreference(bool stripped) async {
+    if (isStripped == stripped) return;
+    await toggleStrippedMode();
   }
 
   Future<void> reprobe() async {

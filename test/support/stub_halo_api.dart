@@ -38,6 +38,71 @@ class StubHaloApi implements HaloApi {
   Future<List<HaloTag>> fetchTags() => throw UnimplementedError();
 
   @override
+  Future<HaloCategory> createCategory(HaloCategoryInput input) =>
+      throw UnimplementedError();
+
+  @override
+  Future<HaloCategory> updateCategory(
+    String name,
+    HaloCategoryInput input,
+  ) => throw UnimplementedError();
+
+  @override
+  Future<void> deleteCategory(String name) => throw UnimplementedError();
+
+  @override
+  Future<HaloTag> createTag(HaloTagInput input) => throw UnimplementedError();
+
+  @override
+  Future<HaloTag> updateTag(String name, HaloTagInput input) =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> deleteTag(String name) => throw UnimplementedError();
+
+  @override
+  Future<HaloPostPage> fetchSinglePages(PostQuery query) =>
+      throw UnimplementedError();
+
+  @override
+  Future<HaloPostSummary?> fetchSinglePageByName(String name) =>
+      throw UnimplementedError();
+
+  @override
+  Future<HaloPostSummary> createSinglePageDraft({String? title}) =>
+      throw UnimplementedError();
+
+  @override
+  Future<HaloPostContent> fetchSinglePageHeadContent(String name) =>
+      throw UnimplementedError();
+
+  @override
+  Future<HaloPostContent> saveSinglePageContent({
+    required String pageName,
+    required String htmlContent,
+    String? rawContent,
+    String? rawType,
+    String? snapshotName,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<void> publishSinglePage(String name, {String? headSnapshot}) =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> unpublishSinglePage(String name) => throw UnimplementedError();
+
+  @override
+  Future<void> recycleSinglePage(String name) => throw UnimplementedError();
+
+  @override
+  Future<void> restoreSinglePage(String name) => throw UnimplementedError();
+
+  @override
+  Future<void> deleteSinglePagePermanently(String name) =>
+      throw UnimplementedError();
+
+  @override
   Future<HaloPostContent> fetchPostHeadContent(String name) =>
       throw UnimplementedError();
 

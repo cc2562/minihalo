@@ -5,11 +5,17 @@ import '../controllers/attachment_controller.dart';
 import '../controllers/comment_list_controller.dart';
 import '../controllers/dashboard_controller.dart';
 import '../controllers/post_list_controller.dart';
+import '../controllers/single_page_list_controller.dart';
+import '../controllers/taxonomy_controller.dart';
 import '../features/attachments/attachment_screen.dart';
 import '../features/comments/comment_list_screen.dart';
 import '../features/dashboard/dashboard_screen.dart';
 import '../features/editor/editor_screen.dart';
 import '../features/posts/post_list_screen.dart';
+import '../features/settings/settings_screen.dart';
+import '../features/single_pages/single_page_list_screen.dart';
+import '../features/taxonomy/taxonomy_screen.dart';
+import '../models/editor_target.dart';
 import '../models/halo_comment.dart';
 import '../models/halo_post.dart';
 import '../services/halo_api.dart';
@@ -31,6 +37,8 @@ class _HomeShellState extends State<HomeShell> {
   late final PostListController _posts;
   late final CommentListController _comments;
   late final AttachmentController _attachments;
+  late final SinglePageListController _singlePages;
+  late final TaxonomyController _taxonomy;
   final Set<int> _visitedTabs = <int>{0};
   final ValueNotifier<CommentOpenRequest?> _commentOpenRequest = ValueNotifier(
     null,
@@ -38,6 +46,7 @@ class _HomeShellState extends State<HomeShell> {
   int _commentRequestId = 0;
   int _tabIndex = 0;
   bool _creatingPost = false;
+  bool _creatingSinglePage = false;
 
   @override
   void initState() {
@@ -50,6 +59,8 @@ class _HomeShellState extends State<HomeShell> {
     _posts = PostListController(api: _api);
     _comments = CommentListController(api: _api);
     _attachments = AttachmentController(api: _api);
+    _singlePages = SinglePageListController(api: _api);
+    _taxonomy = TaxonomyController(api: _api);
     _dashboard.load();
   }
 
@@ -60,6 +71,8 @@ class _HomeShellState extends State<HomeShell> {
     _posts.dispose();
     _comments.dispose();
     _attachments.dispose();
+    _singlePages.dispose();
+    _taxonomy.dispose();
     super.dispose();
   }
 
@@ -91,6 +104,119 @@ class _HomeShellState extends State<HomeShell> {
     }
   }
 
+  Future<void> _openEditor(
+    HaloPostSummary post, {
+    EditorTargetType target = EditorTargetType.post,
+    bool fromSinglePageRoute = false,
+  }) async {
+    if (target == EditorTargetType.post) {
+      try {
+        await widget.controller.storage.saveLastPostName(post.name);
+      } catch (_) {
+        // Editing can continue even if "continue editing" cannot be remembered.
+      }
+    }
+    if (!mounted) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => EditorScreen(
+          api: _api,
+          session: widget.controller.session!,
+          storage: widget.controller.storage,
+          post: post,
+          target: target,
+          localDrafts: widget.controller.localDrafts,
+          preferences: widget.controller.editorPreferences,
+          onSessionExpired: widget.controller.handleUnauthorized,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (target == EditorTargetType.singlePage || fromSinglePageRoute) {
+      await _singlePages.refreshSilently();
+    }
+    await _refreshAll();
+  }
+
+  Future<void> _createPost() async {
+    if (_creatingPost) return;
+    setState(() => _creatingPost = true);
+    showAppSnack(context, '正在创建草稿…');
+    try {
+      final draft = await _api.createDraft();
+      if (!mounted) return;
+      await _openEditor(draft);
+    } catch (e) {
+      if (mounted) {
+        showAppSnack(context, '创建草稿失败：$e', isError: true);
+      }
+    } finally {
+      if (mounted) setState(() => _creatingPost = false);
+    }
+  }
+
+  Future<void> _createSinglePage() async {
+    if (_creatingSinglePage) return;
+    setState(() => _creatingSinglePage = true);
+    showAppSnack(context, '正在创建页面草稿…');
+    try {
+      final draft = await _api.createSinglePageDraft();
+      if (!mounted) return;
+      await _openEditor(draft, target: EditorTargetType.singlePage);
+    } catch (e) {
+      if (mounted) {
+        showAppSnack(context, '创建页面草稿失败：$e', isError: true);
+      }
+    } finally {
+      if (mounted) setState(() => _creatingSinglePage = false);
+    }
+  }
+
+  Future<void> _openSinglePages() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => SinglePageListScreen(
+          controller: _singlePages,
+          session: widget.controller.session!,
+          onCreatePage: _createSinglePage,
+          onOpenEditor: (page) => _openEditor(
+            page,
+            target: EditorTargetType.singlePage,
+            fromSinglePageRoute: true,
+          ),
+          onDataChanged: _onListDataChanged,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    _dashboard.refresh();
+  }
+
+  Future<void> _openTaxonomy() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => TaxonomyScreen(
+          api: _api,
+          controller: _taxonomy,
+          session: widget.controller.session!,
+          onChanged: () => _posts.loadTaxonomy(),
+        ),
+      ),
+    );
+    if (!mounted) return;
+    _posts.loadTaxonomy();
+  }
+
+  Future<void> _openSettings() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => SettingsScreen(controller: widget.controller),
+      ),
+    );
+    if (!mounted) return;
+    _dashboard.refresh();
+  }
+
   void _onListDataChanged() {
     _dashboard.refresh();
   }
@@ -115,45 +241,6 @@ class _HomeShellState extends State<HomeShell> {
     }
   }
 
-  Future<void> _openEditor(HaloPostSummary post) async {
-    try {
-      await widget.controller.storage.saveLastPostName(post.name);
-    } catch (_) {
-      // Editing can continue even if "continue editing" cannot be remembered.
-    }
-    if (!mounted) return;
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) => EditorScreen(
-          api: _api,
-          session: widget.controller.session!,
-          storage: widget.controller.storage,
-          post: post,
-          onSessionExpired: widget.controller.handleUnauthorized,
-        ),
-      ),
-    );
-    if (!mounted) return;
-    await _refreshAll();
-  }
-
-  Future<void> _createPost() async {
-    if (_creatingPost) return;
-    setState(() => _creatingPost = true);
-    showAppSnack(context, '正在创建草稿…');
-    try {
-      final draft = await _api.createDraft();
-      if (!mounted) return;
-      await _openEditor(draft);
-    } catch (e) {
-      if (mounted) {
-        showAppSnack(context, '创建草稿失败：$e', isError: true);
-      }
-    } finally {
-      if (mounted) setState(() => _creatingPost = false);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final controller = widget.controller;
@@ -175,6 +262,9 @@ class _HomeShellState extends State<HomeShell> {
             onOpenPendingComments: () =>
                 _openComments(filter: CommentStatusFilter.pending),
             onOpenRecentComment: (comment) => _openComments(detail: comment),
+            onOpenSinglePages: _openSinglePages,
+            onOpenTaxonomy: _openTaxonomy,
+            onOpenSettings: _openSettings,
           ),
           if (_visitedTabs.contains(1))
             PostListScreen(
@@ -183,6 +273,8 @@ class _HomeShellState extends State<HomeShell> {
               onCreatePost: _createPost,
               onOpenEditor: _openEditor,
               onDataChanged: _onListDataChanged,
+              onOpenSinglePages: _openSinglePages,
+              onOpenTaxonomy: _openTaxonomy,
             )
           else
             const SizedBox.shrink(),

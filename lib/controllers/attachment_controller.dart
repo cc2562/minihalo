@@ -21,13 +21,16 @@ class AttachmentBatchResult {
 }
 
 class AttachmentController extends ChangeNotifier {
-  AttachmentController({required this.api});
+  AttachmentController({
+    required this.api,
+    AttachmentTypeFilter type = AttachmentTypeFilter.all,
+  }) : _query = AttachmentQuery(size: pageSize, type: type);
 
   static const int pageSize = 20;
 
   final HaloApi api;
 
-  AttachmentQuery _query = const AttachmentQuery(size: pageSize);
+  AttachmentQuery _query;
   List<HaloAttachment> _attachments = const [];
   List<HaloAttachmentPolicy> _policies = const [];
   List<HaloAttachmentGroup> _groups = const [];

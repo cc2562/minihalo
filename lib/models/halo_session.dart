@@ -34,6 +34,9 @@ class HaloSession {
   String postPreviewUrl(String postName) =>
       '$siteUrl/preview/posts/${Uri.encodeComponent(postName)}';
 
+  String singlePagePreviewUrl(String pageName) =>
+      '$siteUrl/preview/singlepages/${Uri.encodeComponent(pageName)}';
+
   String? resolveAssetUrl(String? raw) => resolveUrl(siteUrl, raw);
 
   static String? resolveUrl(String siteUrl, String? raw) {

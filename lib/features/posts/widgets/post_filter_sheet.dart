@@ -20,9 +20,14 @@ class PostFilterSelection {
 }
 
 class PostFilterSheet extends StatefulWidget {
-  const PostFilterSheet({super.key, required this.controller});
+  const PostFilterSheet({
+    super.key,
+    required this.controller,
+    this.onManageTaxonomy,
+  });
 
   final PostListController controller;
+  final VoidCallback? onManageTaxonomy;
 
   @override
   State<PostFilterSheet> createState() => _PostFilterSheetState();
@@ -97,6 +102,14 @@ class _PostFilterSheetState extends State<PostFilterSheet> {
                               ?.copyWith(fontWeight: FontWeight.w700),
                         ),
                       ),
+                      if (widget.onManageTaxonomy != null)
+                        TextButton(
+                          onPressed: () {
+                            Navigator.of(context).pop();
+                            widget.onManageTaxonomy!.call();
+                          },
+                          child: const Text('管理'),
+                        ),
                       TextButton(onPressed: _reset, child: const Text('重置')),
                     ],
                   ),

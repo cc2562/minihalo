@@ -13,12 +13,14 @@ class PostListItem extends StatelessWidget {
     required this.session,
     required this.busy,
     required this.onMore,
+    this.moreTooltip = '文章操作',
   });
 
   final HaloPostSummary post;
   final HaloSession session;
   final bool busy;
   final VoidCallback onMore;
+  final String moreTooltip;
 
   Color _statusColor(ColorScheme colors) {
     if (post.deleted) return colors.error;
@@ -135,7 +137,7 @@ class PostListItem extends StatelessWidget {
                       )
                     else
                       IconButton(
-                        tooltip: '文章操作',
+                        tooltip: moreTooltip,
                         onPressed: onMore,
                         visualDensity: VisualDensity.compact,
                         constraints: const BoxConstraints(

@@ -1,10 +1,16 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart' show ChangeNotifier, VoidCallback;
 
+import '../models/editor_target.dart';
+import '../models/halo_local_draft.dart';
 import '../models/halo_post.dart';
 import '../models/halo_session.dart';
 import '../services/auth_storage_service.dart';
 import '../services/halo_api.dart';
 import '../services/halo_api_service.dart';
+import '../services/local_draft_service.dart';
+import '../services/settings_storage_service.dart';
 import 'editor_bridge_controller.dart';
 
 class EditorController extends ChangeNotifier {
@@ -14,25 +20,43 @@ class EditorController extends ChangeNotifier {
     required this.storage,
     required this.post,
     required this.onSessionExpired,
-  }) {
-    bridge.addListener(_onBridgeChanged);
+    this.target = EditorTargetType.post,
+    LocalDraftService? localDrafts,
+    this.preferences = const EditorPreferences(),
+    EditorBridgeController? bridge,
+  }) : localDrafts = localDrafts ?? LocalDraftService(),
+       bridge = bridge ?? EditorBridgeController() {
+    this.bridge.addListener(_onBridgeChanged);
   }
 
   final HaloApi api;
   final HaloSession session;
   final AuthStorageService storage;
   final VoidCallback onSessionExpired;
-  final EditorBridgeController bridge = EditorBridgeController();
+  final EditorTargetType target;
+  final LocalDraftService localDrafts;
+  EditorPreferences preferences;
+  final EditorBridgeController bridge;
 
   HaloPostSummary post;
   bool saving = false;
+  bool autoSaving = false;
   bool publishing = false;
   String? lastError;
+  String? lastAutoSaveNotice;
+  int autoSaveNoticeRevision = 0;
+  DateTime? lastSavedAt;
+  LocalDraftBackup? pendingLocalBackup;
+  bool localBackupChecked = false;
   bool _saveFailed = false;
   bool _didMutate = false;
   bool _disposed = false;
+  bool _lastDirty = false;
+  int _lastContentRevision = -1;
   String? _snapshotName;
   Future<bool>? _saveTask;
+  Timer? _autoSaveTimer;
+  Timer? _localBackupTimer;
 
   bool get hasUnsavedChanges => bridge.isReady && bridge.activeState.isDirty;
 
@@ -41,11 +65,12 @@ class EditorController extends ChangeNotifier {
     return live ?? hasUnsavedChanges;
   }
 
-  bool get isBusy => saving || publishing;
+  bool get isBusy => saving || publishing || autoSaving;
   bool get canLeave => !isBusy && !hasUnsavedChanges;
   bool get didMutate => _didMutate;
 
   String get statusLabel {
+    if (autoSaving) return '自动保存中…';
     if (publishing) return '正在发布…';
     if (saving) return '保存中…';
     if (!bridge.isReady) {
@@ -54,7 +79,18 @@ class EditorController extends ChangeNotifier {
     if (hasUnsavedChanges) {
       return _saveFailed ? '保存失败 · 仍有修改' : '未保存';
     }
+    final savedAt = lastSavedAt;
+    if (savedAt != null) {
+      return '已保存 · ${_formatTime(savedAt)}';
+    }
     return '已保存';
+  }
+
+  String _formatTime(DateTime time) {
+    final local = time.toLocal();
+    final hh = local.hour.toString().padLeft(2, '0');
+    final mm = local.minute.toString().padLeft(2, '0');
+    return '$hh:$mm';
   }
 
   void _onBridgeChanged() {
@@ -64,22 +100,134 @@ class EditorController extends ChangeNotifier {
       post = post.copyWith(title: liveTitle);
       _didMutate = true;
     }
-    notifyListeners();
+
+    final state = bridge.activeState;
+    final dirty = bridge.isReady && state.isDirty;
+    final revision = state.changeRevision;
+    if (dirty && (revision != _lastContentRevision || !_lastDirty)) {
+      _lastContentRevision = revision;
+      _scheduleLocalBackup();
+      _scheduleAutoSave();
+    } else if (!dirty) {
+      _cancelTimers();
+    }
+    _lastDirty = dirty;
+    if (!_disposed) notifyListeners();
   }
 
-  Future<bool> saveDraft() {
+  void _cancelTimers() {
+    _autoSaveTimer?.cancel();
+    _autoSaveTimer = null;
+    _localBackupTimer?.cancel();
+    _localBackupTimer = null;
+  }
+
+  void _scheduleLocalBackup() {
+    _localBackupTimer?.cancel();
+    _localBackupTimer = Timer(const Duration(seconds: 2), () {
+      unawaited(flushLocalBackup());
+    });
+  }
+
+  void _scheduleAutoSave() {
+    _autoSaveTimer?.cancel();
+    if (!preferences.autoSaveEnabled) return;
+    _autoSaveTimer = Timer(preferences.autoSaveInterval, () async {
+      if (_disposed || isBusy || !bridge.isReady) return;
+      final dirty = await bridge.currentIsDirty();
+      if (dirty != true || _disposed || isBusy) return;
+      await saveDraft(autoSave: true);
+    });
+  }
+
+  Future<void> flushLocalBackup() async {
+    if (_disposed || !bridge.isReady) return;
+    final dirty = await bridge.currentIsDirty();
+    if (dirty != true) return;
+    final snapshot = await bridge.captureSnapshot();
+    if (snapshot == null || snapshot.html.isEmpty) return;
+    final liveTitle = bridge.activeState.postTitle.trim();
+    final backup = LocalDraftBackup(
+      siteUrl: session.siteUrl,
+      targetType: target,
+      name: post.name,
+      title: liveTitle.isNotEmpty ? liveTitle : post.title,
+      html: snapshot.html,
+      baseSnapshot: _snapshotName,
+      savedAt: DateTime.now(),
+    );
+    try {
+      await localDrafts.save(backup);
+    } catch (_) {
+      // Local backup failure must never interrupt editing or cloud saves.
+    }
+  }
+
+  Future<LocalDraftBackup?> loadLocalBackup() async {
+    if (localBackupChecked) return pendingLocalBackup;
+    localBackupChecked = true;
+    try {
+      pendingLocalBackup = await localDrafts.load(
+        siteUrl: session.siteUrl,
+        targetType: target,
+        name: post.name,
+      );
+    } catch (_) {
+      pendingLocalBackup = null;
+    }
+    return pendingLocalBackup;
+  }
+
+  Future<bool> restoreLocalBackup(LocalDraftBackup backup) async {
+    final result = await bridge.setContent(backup.html);
+    if (_disposed) return false;
+    final ok = result?['ok'] == true;
+    if (ok) {
+      pendingLocalBackup = backup;
+      _saveFailed = false;
+      _didMutate = true;
+      _lastDirty = true;
+      _lastContentRevision = -1;
+      _scheduleLocalBackup();
+      _scheduleAutoSave();
+      notifyListeners();
+    }
+    return ok;
+  }
+
+  Future<void> discardLocalBackup(LocalDraftBackup backup) async {
+    pendingLocalBackup = null;
+    await clearStoredLocalBackup();
+    if (!_disposed) notifyListeners();
+  }
+
+  Future<void> clearStoredLocalBackup() async {
+    pendingLocalBackup = null;
+    try {
+      await localDrafts.remove(
+        siteUrl: session.siteUrl,
+        targetType: target,
+        name: post.name,
+      );
+    } catch (_) {
+      // Ignore corrupted or unavailable preference storage.
+    }
+  }
+
+  Future<bool> saveDraft({bool autoSave = false}) {
     final inFlight = _saveTask;
     if (inFlight != null) return inFlight;
-    final task = _performSave();
+    final task = _performSave(autoSave: autoSave);
     _saveTask = task;
     return task.whenComplete(() {
       if (identical(_saveTask, task)) _saveTask = null;
     });
   }
 
-  Future<bool> _performSave() async {
+  Future<bool> _performSave({required bool autoSave}) async {
     if (_disposed) return false;
     saving = true;
+    autoSaving = autoSave;
     _saveFailed = false;
     lastError = null;
     _notify();
@@ -88,13 +236,21 @@ class EditorController extends ChangeNotifier {
       if (snapshot == null) {
         throw const HaloApiException('未能从编辑器读取正文，请确认编辑器已就绪。');
       }
-      final saved = await api.saveDraftContent(
-        postName: post.name,
-        htmlContent: snapshot.html,
-        rawType: snapshot.rawType,
-        snapshotName: _snapshotName,
-      );
+      final saved = target == EditorTargetType.post
+          ? await api.saveDraftContent(
+              postName: post.name,
+              htmlContent: snapshot.html,
+              rawType: snapshot.rawType,
+              snapshotName: _snapshotName,
+            )
+          : await api.saveSinglePageContent(
+              pageName: post.name,
+              htmlContent: snapshot.html,
+              rawType: snapshot.rawType,
+              snapshotName: _snapshotName,
+            );
       _snapshotName = saved.snapshotName ?? _snapshotName;
+      lastSavedAt = DateTime.now();
       final latestRevision =
           await bridge.currentChangeRevision() ??
           bridge.activeState.changeRevision;
@@ -102,13 +258,36 @@ class EditorController extends ChangeNotifier {
         await bridge.markClean();
       }
       _didMutate = true;
+      final stillDirty =
+          await bridge.currentIsDirty() ?? bridge.activeState.isDirty;
+      if (!stillDirty) {
+        pendingLocalBackup = null;
+        try {
+          await localDrafts.remove(
+            siteUrl: session.siteUrl,
+            targetType: target,
+            name: post.name,
+          );
+        } catch (_) {
+          // Cloud save already succeeded; a stale local backup is harmless.
+        }
+        _cancelTimers();
+      } else {
+        _scheduleLocalBackup();
+        _scheduleAutoSave();
+      }
       return true;
     } catch (e) {
       _saveFailed = true;
       lastError = '保存草稿失败：$e';
+      if (autoSave) {
+        lastAutoSaveNotice = '自动保存失败，已保留本地备份';
+        autoSaveNoticeRevision += 1;
+      }
       return false;
     } finally {
       saving = false;
+      autoSaving = false;
       _notify();
     }
   }
@@ -136,7 +315,11 @@ class EditorController extends ChangeNotifier {
         lastError = '发布前仍有未保存的修改，请稍后重试。';
         return false;
       }
-      await api.publishPost(post.name, headSnapshot: _snapshotName);
+      if (target == EditorTargetType.post) {
+        await api.publishPost(post.name, headSnapshot: _snapshotName);
+      } else {
+        await api.publishSinglePage(post.name);
+      }
       _didMutate = true;
       await _refreshSummaryAfterPublish();
       return true;
@@ -151,7 +334,9 @@ class EditorController extends ChangeNotifier {
 
   Future<void> _refreshSummaryAfterPublish() async {
     try {
-      final fresh = await api.fetchPostByName(post.name);
+      final fresh = target == EditorTargetType.post
+          ? await api.fetchPostByName(post.name)
+          : await api.fetchSinglePageByName(post.name);
       if (fresh != null) {
         post = fresh;
         _snapshotName = fresh.headSnapshot ?? _snapshotName;
@@ -176,6 +361,7 @@ class EditorController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _cancelTimers();
     bridge.removeListener(_onBridgeChanged);
     bridge.dispose();
     super.dispose();

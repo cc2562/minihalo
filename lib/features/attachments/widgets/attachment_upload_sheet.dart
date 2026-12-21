@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
@@ -6,6 +7,7 @@ import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../controllers/attachment_controller.dart';
+import '../../../models/halo_attachment.dart';
 import '../../../utils/formatters.dart';
 import '../../../widgets/app_feedback.dart';
 import '../../../widgets/segmented_list.dart';
@@ -30,6 +32,31 @@ class _UploadTask {
   String? error;
 }
 
+enum AttachmentUploadQuickSource { gallery, camera }
+
+Future<List<HaloAttachment>> showAttachmentPickerUploadSheet(
+  BuildContext context, {
+  required AttachmentController controller,
+  required AttachmentUploadQuickSource quickSource,
+  String? initialGroupName,
+}) async {
+  final uploaded = <HaloAttachment>[];
+  await showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (_) => AttachmentUploadSheet(
+      controller: controller,
+      initialGroupName: initialGroupName,
+      quickSource: quickSource,
+      imageOnly: true,
+      autoCloseOnSuccess: true,
+      onUploaded: uploaded.add,
+    ),
+  );
+  return uploaded;
+}
+
 Future<void> showAttachmentUploadSheet(
   BuildContext context, {
   required AttachmentController controller,
@@ -51,10 +78,18 @@ class AttachmentUploadSheet extends StatefulWidget {
     super.key,
     required this.controller,
     this.initialGroupName,
+    this.quickSource,
+    this.onUploaded,
+    this.autoCloseOnSuccess = false,
+    this.imageOnly = false,
   });
 
   final AttachmentController controller;
   final String? initialGroupName;
+  final AttachmentUploadQuickSource? quickSource;
+  final ValueChanged<HaloAttachment>? onUploaded;
+  final bool autoCloseOnSuccess;
+  final bool imageOnly;
 
   @override
   State<AttachmentUploadSheet> createState() => _AttachmentUploadSheetState();
@@ -90,6 +125,11 @@ class _AttachmentUploadSheetState extends State<AttachmentUploadSheet> {
       if (widget.controller.policies.isEmpty ||
           widget.controller.groups.isEmpty) {
         widget.controller.loadMetadata();
+      }
+      if (widget.quickSource == AttachmentUploadQuickSource.gallery) {
+        unawaited(_pickGallery());
+      } else if (widget.quickSource == AttachmentUploadQuickSource.camera) {
+        unawaited(_pickCamera());
       }
     });
   }
@@ -243,7 +283,7 @@ class _AttachmentUploadSheetState extends State<AttachmentUploadSheet> {
         task.error = null;
       });
       try {
-        await widget.controller.uploadAttachment(
+        final uploaded = await widget.controller.uploadAttachment(
           stream: task.openRead(),
           length: task.length,
           fileName: task.fileName,
@@ -263,6 +303,7 @@ class _AttachmentUploadSheetState extends State<AttachmentUploadSheet> {
           task.state = _TaskState.success;
           task.progress = 1;
         });
+        if (uploaded != null) widget.onUploaded?.call(uploaded);
         success++;
         widget.controller.scheduleRefreshAfterUpload();
       } catch (e) {
@@ -277,6 +318,10 @@ class _AttachmentUploadSheetState extends State<AttachmentUploadSheet> {
     if (!mounted) return;
     setState(() => _uploading = false);
     widget.controller.scheduleRefreshAfterUpload();
+    if (widget.autoCloseOnSuccess && success > 0 && failed == 0) {
+      Navigator.of(context).pop();
+      return;
+    }
     if (success > 0) {
       showAppSnack(
         context,
@@ -353,13 +398,15 @@ class _AttachmentUploadSheetState extends State<AttachmentUploadSheet> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '上传附件',
+                      widget.imageOnly ? '上传图片并插入' : '上传附件',
                       style: Theme.of(context).textTheme.titleLarge
                           ?.copyWith(fontWeight: FontWeight.w700),
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '选择存储策略与分组，支持相册、拍照、文件和远程 URL。',
+                      widget.imageOnly
+                          ? '选择存储策略与分组，上传成功后会自动插入编辑器。'
+                          : '选择存储策略与分组，支持相册、拍照、文件和远程 URL。',
                       style: TextStyle(
                         fontSize: 12,
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -399,15 +446,17 @@ class _AttachmentUploadSheetState extends State<AttachmentUploadSheet> {
                             onTap: _pickCamera,
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _SourceCard(
-                            icon: Icons.folder_open_outlined,
-                            label: '选择文件',
-                            enabled: !_uploading && !_urlUploading,
-                            onTap: _pickFiles,
+                        if (!widget.imageOnly) ...[
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: _SourceCard(
+                              icon: Icons.folder_open_outlined,
+                              label: '选择文件',
+                              enabled: !_uploading && !_urlUploading,
+                              onTap: _pickFiles,
+                            ),
                           ),
-                        ),
+                        ],
                       ],
                     ),
                     if (_tasks.isNotEmpty) ...[
@@ -441,56 +490,60 @@ class _AttachmentUploadSheetState extends State<AttachmentUploadSheet> {
                               : () => setState(() => _tasks.remove(task)),
                         ),
                     ],
-                    const SizedBox(height: 20),
-                    Text(
-                      '从 URL 转存',
-                      style: Theme.of(context).textTheme.titleSmall
-                          ?.copyWith(fontWeight: FontWeight.w700),
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: _urlController,
-                      enabled: !_urlUploading && !_uploading,
-                      keyboardType: TextInputType.url,
-                      autocorrect: false,
-                      onChanged: (_) {
-                        if (_urlError != null) setState(() => _urlError = null);
-                      },
-                      decoration: InputDecoration(
-                        labelText: '远程文件链接',
-                        hintText: 'https://example.com/image.png',
-                        prefixIcon: const Icon(Icons.link_rounded),
-                        errorText: _urlError,
-                        errorMaxLines: 3,
-                        isDense: true,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
+                    if (!widget.imageOnly) ...[
+                      const SizedBox(height: 20),
+                      Text(
+                        '从 URL 转存',
+                        style: Theme.of(context).textTheme.titleSmall
+                            ?.copyWith(fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: _urlController,
+                        enabled: !_urlUploading && !_uploading,
+                        keyboardType: TextInputType.url,
+                        autocorrect: false,
+                        onChanged: (_) {
+                          if (_urlError != null) {
+                            setState(() => _urlError = null);
+                          }
+                        },
+                        decoration: InputDecoration(
+                          labelText: '远程文件链接',
+                          hintText: 'https://example.com/image.png',
+                          prefixIcon: const Icon(Icons.link_rounded),
+                          errorText: _urlError,
+                          errorMaxLines: 3,
+                          isDense: true,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: _urlNameController,
-                      enabled: !_urlUploading && !_uploading,
-                      decoration: InputDecoration(
-                        labelText: '保存名称（可选）',
-                        hintText: '留空则由服务器或链接推断',
-                        isDense: true,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: _urlNameController,
+                        enabled: !_urlUploading && !_uploading,
+                        decoration: InputDecoration(
+                          labelText: '保存名称（可选）',
+                          hintText: '留空则由服务器或链接推断',
+                          isDense: true,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 10),
-                    SizedBox(
-                      width: double.infinity,
-                      child: m3eButton(
-                        label: _urlUploading ? '正在转存…' : '转存远程文件',
-                        icon: Icons.cloud_download_outlined,
-                        style: M3EButtonStyle.tonal,
-                        onPressed: busy ? null : _uploadFromUrl,
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        width: double.infinity,
+                        child: m3eButton(
+                          label: _urlUploading ? '正在转存…' : '转存远程文件',
+                          icon: Icons.cloud_download_outlined,
+                          style: M3EButtonStyle.tonal,
+                          onPressed: busy ? null : _uploadFromUrl,
+                        ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ),

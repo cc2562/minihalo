@@ -9,6 +9,7 @@ import 'package:minihalo/models/halo_session.dart';
 import 'package:minihalo/models/halo_stats.dart';
 import 'package:minihalo/models/halo_taxonomy.dart';
 import 'package:minihalo/services/auth_storage_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/stub_halo_api.dart';
 
@@ -241,11 +242,140 @@ class _SmokeApi extends StubHaloApi {
     return null;
   }
 
-  @override
-  Future<List<HaloCategory>> fetchCategories() async => const [];
+  final singlePages = <HaloPostSummary>[
+    HaloPostSummary(
+      name: 'page-1',
+      title: '关于本站',
+      slug: 'about',
+      published: true,
+      inProgress: false,
+      phase: 'PUBLISHED',
+      excerpt: '了解站点与作者。',
+      permalink: 'https://example.com/about',
+      updateTime: DateTime.now().subtract(const Duration(hours: 3)),
+    ),
+  ];
+
+  final categories = <HaloCategory>[
+    const HaloCategory(
+      name: 'category-1',
+      displayName: '技术笔记',
+      slug: 'tech',
+      postCount: 3,
+    ),
+  ];
+
+  final tags = <HaloTag>[
+    const HaloTag(
+      name: 'tag-1',
+      displayName: 'Halo',
+      slug: 'halo',
+      color: '#4A86E8',
+      postCount: 2,
+    ),
+  ];
 
   @override
-  Future<List<HaloTag>> fetchTags() async => const [];
+  Future<List<HaloCategory>> fetchCategories() async => categories;
+
+  @override
+  Future<List<HaloTag>> fetchTags() async => tags;
+
+  @override
+  Future<HaloPostPage> fetchSinglePages(PostQuery query) async {
+    var list = singlePages.where((page) {
+      switch (query.status) {
+        case PostStatusFilter.recycleBin:
+          return page.deleted;
+        case PostStatusFilter.draft:
+          return !page.published && !page.deleted;
+        case PostStatusFilter.all:
+          return !page.deleted;
+        case PostStatusFilter.published:
+        case PostStatusFilter.withUnpublishedChanges:
+          return page.published && !page.deleted;
+      }
+    }).toList();
+    if (query.keyword.isNotEmpty) {
+      list = list
+          .where(
+            (page) => page.title.contains(query.keyword) ||
+                page.slug.contains(query.keyword),
+          )
+          .toList();
+    }
+    final start = (query.page - 1) * query.size;
+    final end = (start + query.size).clamp(0, list.length);
+    return HaloPostPage(
+      items: start >= list.length ? const [] : list.sublist(start, end),
+      total: list.length,
+      page: query.page,
+      size: query.size,
+      hasNext: end < list.length,
+    );
+  }
+
+  @override
+  Future<HaloPostSummary?> fetchSinglePageByName(String name) async {
+    for (final page in singlePages) {
+      if (page.name == name) return page;
+    }
+    return null;
+  }
+
+  @override
+  Future<HaloPostSummary> createSinglePageDraft({String? title}) async {
+    final page = HaloPostSummary(
+      name: 'new-page',
+      title: title?.trim().isNotEmpty == true ? title!.trim() : '无标题页面',
+      slug: 'new-page',
+      published: false,
+      inProgress: false,
+    );
+    singlePages.add(page);
+    return page;
+  }
+
+  @override
+  Future<HaloPostContent> fetchSinglePageHeadContent(String name) async {
+    return const HaloPostContent(
+      raw: '<p></p>',
+      content: '<p></p>',
+      rawType: 'HTML',
+      snapshotName: 'snap-page',
+    );
+  }
+
+  @override
+  Future<HaloPostContent> saveSinglePageContent({
+    required String pageName,
+    required String htmlContent,
+    String? rawContent,
+    String? rawType,
+    String? snapshotName,
+  }) async {
+    return HaloPostContent(
+      raw: htmlContent,
+      content: htmlContent,
+      rawType: rawType ?? 'HTML',
+      snapshotName: 'snap-page',
+    );
+  }
+
+  @override
+  Future<void> publishSinglePage(String name, {String? headSnapshot}) async {}
+
+  @override
+  Future<void> unpublishSinglePage(String name) async {}
+
+  @override
+  Future<void> recycleSinglePage(String name) async {}
+
+  @override
+  Future<void> restoreSinglePage(String name) async {}
+
+  @override
+  Future<void> deleteSinglePagePermanently(String name) async {}
 
   @override
   Future<HaloPostContent> fetchPostHeadContent(String name) async {
@@ -505,6 +635,62 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('评论详情'), findsOneWidget);
     expect(find.textContaining('回复 读者甲'), findsOneWidget);
+  });
+
+  testWidgets('仪表盘入口可打开设置、单页面与分类标签页面', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+
+    final controller = _loggedInController();
+    addTearDown(controller.dispose);
+    await _pumpApp(tester, controller);
+
+    await tester.tap(find.byTooltip('设置'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(tester.takeException(), isNull);
+    expect(find.text('账号与站点'), findsOneWidget);
+    expect(find.text('外观'), findsOneWidget);
+
+    Navigator.of(tester.element(find.text('账号与站点'))).pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 550));
+
+    await tester.scrollUntilVisible(
+      find.text('单页面'),
+      220,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(find.text('单页面'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 550));
+    expect(tester.takeException(), isNull);
+    expect(find.text('关于本站'), findsOneWidget);
+
+    Navigator.of(tester.element(find.text('关于本站'))).pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 550));
+
+    await tester.scrollUntilVisible(
+      find.text('分类与标签'),
+      220,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(find.text('分类与标签'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(tester.takeException(), isNull);
+    expect(find.text('技术笔记'), findsOneWidget);
+
+    Navigator.of(tester.element(find.text('技术笔记'))).pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('未登录时在 320 宽度展示无 PAT 入口的 WebView 登录页', (tester) async {

@@ -1111,7 +1111,7 @@
 
   function findAndClickSettingsButton() {
     var pmEl = state.pmEl || document.querySelector('.ProseMirror');
-    var patterns = [/^文章设置$/, /^设置$/, /^Settings?$/i, /文章设置/, /setting/i];
+    var patterns = [/^文章设置$/, /^页面设置$/, /^设置$/, /^Settings?$/i, /文章设置/, /页面设置/, /setting/i];
     var headerBtns = [];
 
     // 1. Prefer buttons in header / hidden chrome (where Halo PostEditor places Setting button)
@@ -1590,6 +1590,208 @@
         if (!ok) {
           ok = clickDomButtonByLabel([/^图片$/, /插入图片/, /^image$/i]);
           if (ok) usedLayer = 'domProxy';
+        }
+      } else if (command === 'insertMedia') {
+        var mediaItems = Array.isArray(payload.items) ? payload.items : [];
+        var mediaMode = String(payload.mode || 'single');
+        var schemaForMedia =
+          (ed && ed.state && ed.state.schema) ||
+          (view && view.state.schema) ||
+          null;
+
+        if (mediaItems.length > 0 && schemaForMedia) {
+          var isGalleryMode =
+            (mediaMode === 'stackedGallery' || mediaMode === 'photoWall') &&
+            !!schemaForMedia.nodes[mediaMode];
+
+          if (isGalleryMode) {
+            var galleryImages = mediaItems
+              .map(function (item) {
+                var src = String((item && item.url) || '').trim();
+                if (!src) return null;
+                return {
+                  src: src,
+                  alt: String((item && item.alt) || ''),
+                  caption: String((item && item.caption) || ''),
+                };
+              })
+              .filter(Boolean);
+            if (galleryImages.length > 0) {
+              if (ed && ed.chain) {
+                try {
+                  var galleryAttrs = { images: galleryImages };
+                  var galleryCmdOk = false;
+                  if (
+                    mediaMode === 'stackedGallery' &&
+                    typeof ed.chain().focus().setStackedGallery === 'function'
+                  ) {
+                    try {
+                      galleryCmdOk = ed
+                        .chain()
+                        .focus()
+                        .setStackedGallery(galleryImages)
+                        .run();
+                    } catch (galleryCmdErr) {
+                      galleryCmdOk = false;
+                    }
+                  } else if (
+                    mediaMode === 'photoWall' &&
+                    typeof ed.chain().focus().setPhotoWall === 'function'
+                  ) {
+                    try {
+                      galleryCmdOk = ed
+                        .chain()
+                        .focus()
+                        .setPhotoWall(galleryImages)
+                        .run();
+                    } catch (galleryCmdErr2) {
+                      galleryCmdOk = false;
+                    }
+                  }
+                  if (galleryCmdOk) {
+                    ok = true;
+                    usedLayer = 'tiptap';
+                  } else {
+                    ok = ed
+                      .chain()
+                      .focus()
+                      .insertContent({
+                        type: mediaMode,
+                        attrs: galleryAttrs,
+                      })
+                      .run();
+                    if (ok) usedLayer = 'tiptap';
+                  }
+                } catch (galleryErr) {
+                  ok = false;
+                }
+              }
+              if (!ok && view) {
+                try {
+                  var galleryNode =
+                    schemaForMedia.nodes[mediaMode].createAndFill({
+                      images: galleryImages,
+                    });
+                  if (galleryNode) {
+                    view.dispatch(
+                      view.state.tr
+                        .replaceSelectionWith(galleryNode)
+                        .scrollIntoView()
+                    );
+                    view.focus();
+                    ok = true;
+                    usedLayer = 'proseMirror';
+                  }
+                } catch (galleryErr2) {
+                  ok = false;
+                }
+              }
+            }
+          } else {
+            var mediaNodes = [];
+            mediaItems.forEach(function (item) {
+              if (!item) return;
+              var url = String(item.url || '').trim();
+              if (!url) return;
+              var mediaType = String(item.mediaType || '').toLowerCase();
+              var alt = String(item.alt || '');
+              var nodeTypeName = '';
+              if (mediaType.indexOf('image/') === 0) {
+                nodeTypeName = 'image';
+              } else if (mediaType.indexOf('video/') === 0) {
+                nodeTypeName = 'video';
+              } else if (mediaType.indexOf('audio/') === 0) {
+                nodeTypeName = 'audio';
+              }
+              var attrKey = nodeTypeName === 'image' ? 'src' : 'src';
+              var mediaNode = null;
+              if (nodeTypeName && schemaForMedia.nodes[nodeTypeName]) {
+                var mediaAttrs = {};
+                mediaAttrs[attrKey] = url;
+                if (nodeTypeName === 'image') {
+                  mediaAttrs.alt = alt;
+                  var caption = String(item.caption || '');
+                  if (caption) mediaAttrs.caption = caption;
+                }
+                mediaNode = { type: nodeTypeName, attrs: mediaAttrs };
+              } else {
+                var linkText = { type: 'text', text: alt || url };
+                if (schemaForMedia.marks && schemaForMedia.marks.link) {
+                  linkText.marks = [
+                    { type: 'link', attrs: { href: url } },
+                  ];
+                }
+                if (schemaForMedia.nodes.paragraph) {
+                  mediaNode = { type: 'paragraph', content: [linkText] };
+                } else if (schemaForMedia.nodes.text) {
+                  mediaNode = linkText;
+                }
+              }
+              if (mediaNode) mediaNodes.push(mediaNode);
+            });
+
+            if (mediaNodes.length > 0) {
+              if (ed && ed.chain) {
+                try {
+                  ok = ed.chain().focus().insertContent(mediaNodes).run();
+                  if (ok) usedLayer = 'tiptap';
+                } catch (mediaErr) {
+                  ok = false;
+                }
+              }
+              if (!ok && view) {
+                try {
+                  var mediaTr = view.state.tr;
+                  mediaNodes.forEach(function (nodeJson) {
+                    var created = schemaForMedia.nodeFromJSON(nodeJson);
+                    mediaTr.replaceSelectionWith(created);
+                  });
+                  view.dispatch(mediaTr.scrollIntoView());
+                  view.focus();
+                  ok = true;
+                  usedLayer = 'proseMirror';
+                } catch (mediaErr2) {
+                  ok = false;
+                }
+              }
+            }
+          }
+        }
+      } else if (command === 'setContent') {
+        var newHtml = String(payload.html || '');
+        if (ed && ed.commands && typeof ed.commands.setContent === 'function') {
+          try {
+            ed.commands.setContent(newHtml, false);
+            ok = true;
+            usedLayer = 'tiptap';
+          } catch (contentErr) {
+            ok = false;
+          }
+        }
+        if (!ok && view) {
+          try {
+            if (typeof view.pasteHTML === 'function') {
+              view.pasteHTML(newHtml);
+            } else {
+              var parser = new DOMParser();
+              var parsedDoc = parser.parseFromString(newHtml, 'text/html');
+              var plainText = parsedDoc.body ? parsedDoc.body.textContent || '' : '';
+              var paraType = view.state.schema.nodes.paragraph;
+              if (paraType) {
+                var content = plainText ? view.state.schema.text(plainText) : null;
+                view.dispatch(
+                  view.state.tr
+                    .replaceSelectionWith(paraType.create(null, content))
+                    .scrollIntoView()
+                );
+              }
+            }
+            view.focus();
+            ok = true;
+            usedLayer = 'proseMirror';
+          } catch (contentErr2) {
+            ok = false;
+          }
         }
       } else if (command === 'slash') {
         // Insert a literal "/" at the cursor/selection so Halo's suggestion

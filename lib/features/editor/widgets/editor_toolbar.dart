@@ -12,10 +12,12 @@ class NativeEditorToolbar extends StatelessWidget {
     super.key,
     required this.controller,
     required this.onEditLink,
+    this.onInsertImage,
   });
 
   final EditorBridgeController controller;
   final Future<void> Function() onEditLink;
+  final Future<void> Function()? onInsertImage;
 
   @override
   Widget build(BuildContext context) {
@@ -84,10 +86,19 @@ class NativeEditorToolbar extends StatelessWidget {
                               icon: Icons.image_outlined,
                               label: '插入/上传图片',
                               enabled: enabled,
-                              onTap: () => _execWithFeedback(
-                                context,
-                                controller.insertImage(),
-                              ),
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                _dismissKeyboard();
+                                final handler = onInsertImage;
+                                if (handler != null) {
+                                  handler();
+                                } else {
+                                  _execWithFeedback(
+                                    context,
+                                    controller.insertImage(),
+                                  );
+                                }
+                              },
                             ),
                             _ToolbarButton(
                               icon: Icons.data_object_rounded,

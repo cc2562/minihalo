@@ -32,6 +32,8 @@ class PostListScreen extends StatefulWidget {
     required this.onCreatePost,
     required this.onOpenEditor,
     required this.onDataChanged,
+    this.onOpenSinglePages,
+    this.onOpenTaxonomy,
   });
 
   final PostListController controller;
@@ -39,6 +41,8 @@ class PostListScreen extends StatefulWidget {
   final VoidCallback onCreatePost;
   final ValueChanged<HaloPostSummary> onOpenEditor;
   final VoidCallback onDataChanged;
+  final VoidCallback? onOpenSinglePages;
+  final VoidCallback? onOpenTaxonomy;
 
   @override
   State<PostListScreen> createState() => _PostListScreenState();
@@ -99,7 +103,10 @@ class _PostListScreenState extends State<PostListScreen> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (_) => PostFilterSheet(controller: widget.controller),
+      builder: (_) => PostFilterSheet(
+        controller: widget.controller,
+        onManageTaxonomy: widget.onOpenTaxonomy,
+      ),
     );
     if (selection == null || !mounted) return;
     widget.controller.applyAdvancedFilters(
@@ -307,6 +314,43 @@ class _PostListScreenState extends State<PostListScreen> {
                         count: query.enabledFilterCount,
                         onTap: _openFilterSheet,
                       ),
+                      if (widget.onOpenSinglePages != null ||
+                          widget.onOpenTaxonomy != null)
+                        PopupMenuButton<String>(
+                          tooltip: '更多管理',
+                          icon: const Icon(Icons.more_vert_rounded),
+                          onSelected: (value) {
+                            if (value == 'singlepages') {
+                              widget.onOpenSinglePages?.call();
+                            } else if (value == 'taxonomy') {
+                              widget.onOpenTaxonomy?.call();
+                            }
+                          },
+                          itemBuilder: (context) => [
+                            if (widget.onOpenSinglePages != null)
+                              const PopupMenuItem(
+                                value: 'singlepages',
+                                child: Row(
+                                  children: [
+                                    Icon(Icons.pages_outlined, size: 19),
+                                    SizedBox(width: 10),
+                                    Text('单页面管理'),
+                                  ],
+                                ),
+                              ),
+                            if (widget.onOpenTaxonomy != null)
+                              const PopupMenuItem(
+                                value: 'taxonomy',
+                                child: Row(
+                                  children: [
+                                    Icon(Icons.sell_outlined, size: 19),
+                                    SizedBox(width: 10),
+                                    Text('分类与标签'),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ),
                     ],
                   ),
                 ),

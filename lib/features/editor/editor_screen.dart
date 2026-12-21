@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
 
@@ -7,10 +8,13 @@ import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../controllers/editor_controller.dart';
+import '../../models/editor_target.dart';
 import '../../models/halo_post.dart';
 import '../../models/halo_session.dart';
 import '../../services/auth_storage_service.dart';
 import '../../services/halo_api.dart';
+import '../../services/local_draft_service.dart';
+import '../../services/settings_storage_service.dart';
 import '../../widgets/app_feedback.dart';
 import '../../widgets/segmented_list.dart';
 import '../../widgets/state_views.dart';
@@ -19,6 +23,7 @@ import 'editor_theme.dart';
 import 'widgets/diagnostic_sheet.dart';
 import 'widgets/editor_toolbar.dart';
 import 'widgets/link_editor_sheet.dart';
+import 'widgets/media_insert_sheet.dart';
 
 enum _LeaveChoice { saveAndLeave, discard, keepEditing }
 
@@ -32,6 +37,9 @@ class EditorScreen extends StatefulWidget {
     required this.storage,
     required this.post,
     required this.onSessionExpired,
+    this.target = EditorTargetType.post,
+    this.localDrafts,
+    this.preferences = const EditorPreferences(),
   });
 
   final HaloApi api;
@@ -39,12 +47,16 @@ class EditorScreen extends StatefulWidget {
   final AuthStorageService storage;
   final HaloPostSummary post;
   final VoidCallback onSessionExpired;
+  final EditorTargetType target;
+  final LocalDraftService? localDrafts;
+  final EditorPreferences preferences;
 
   @override
   State<EditorScreen> createState() => _EditorScreenState();
 }
 
-class _EditorScreenState extends State<EditorScreen> {
+class _EditorScreenState extends State<EditorScreen>
+    with WidgetsBindingObserver {
   late final EditorController _controller;
   bool _assetsLoaded = false;
   String? _assetsError;
@@ -55,19 +67,98 @@ class _EditorScreenState extends State<EditorScreen> {
   bool _popping = false;
   bool _handlingBack = false;
   bool _leaveDialogOpen = false;
+  bool _localDraftPrompted = false;
+  bool _strippedPreferenceApplied = false;
+  int _lastAutoSaveNoticeRevision = 0;
   Widget? _webViewWidget;
+
+  EditorTargetType get _target => widget.target;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _controller = EditorController(
       api: widget.api,
       session: widget.session,
       storage: widget.storage,
       post: widget.post,
       onSessionExpired: widget.onSessionExpired,
+      target: widget.target,
+      localDrafts: widget.localDrafts,
+      preferences: widget.preferences,
     );
+    _lastAutoSaveNoticeRevision = _controller.autoSaveNoticeRevision;
+    _controller.addListener(_onControllerChangedForNotice);
+    _controller.bridge.addListener(_onBridgeForDraftRecovery);
     _loadInjectedAssets();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      unawaited(_controller.flushLocalBackup());
+    }
+  }
+
+  void _onControllerChangedForNotice() {
+    final revision = _controller.autoSaveNoticeRevision;
+    if (revision == _lastAutoSaveNoticeRevision) return;
+    _lastAutoSaveNoticeRevision = revision;
+    final notice = _controller.lastAutoSaveNotice;
+    if (notice == null || !mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) showAppSnack(context, notice, isError: true);
+    });
+  }
+
+  void _onBridgeForDraftRecovery() {
+    if (!_controller.bridge.isReady || !mounted) return;
+    if (!_strippedPreferenceApplied) {
+      _strippedPreferenceApplied = true;
+      if (!widget.preferences.strippedByDefault &&
+          _controller.bridge.isStripped) {
+        unawaited(_controller.bridge.applyStrippedPreference(false));
+      }
+    }
+    if (!_localDraftPrompted) {
+      _localDraftPrompted = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_maybeOfferLocalDraft());
+      });
+    }
+  }
+
+  Future<void> _maybeOfferLocalDraft() async {
+    final backup = await _controller.loadLocalBackup();
+    if (backup == null || !mounted) return;
+    final savedAt = backup.savedAt.toLocal();
+    final time =
+        '${savedAt.hour.toString().padLeft(2, '0')}:${savedAt.minute.toString().padLeft(2, '0')}';
+    final restore = await showAppConfirmDialog(
+      context,
+      title: '发现本地未保存备份',
+      message:
+          '《${backup.title.isEmpty ? _controller.post.title : backup.title}》在 $time 有过未同步的本地备份。\n\n恢复会替换当前编辑区内容，并标记为未保存修改；丢弃则删除该本地备份。',
+      confirmLabel: '恢复备份',
+      cancelLabel: '丢弃备份',
+      destructive: true,
+    );
+    if (!mounted) return;
+    if (restore) {
+      final ok = await _controller.restoreLocalBackup(backup);
+      if (!mounted) return;
+      showAppSnack(
+        context,
+        ok ? '已恢复本地备份，请检查内容后保存。' : '本地备份恢复失败，请重新打开编辑器后重试。',
+        isError: !ok,
+      );
+    } else {
+      await _controller.discardLocalBackup(backup);
+      if (mounted) showAppSnack(context, '已丢弃本地备份');
+    }
   }
 
   @override
@@ -105,6 +196,9 @@ class _EditorScreenState extends State<EditorScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _controller.removeListener(_onControllerChangedForNotice);
+    _controller.bridge.removeListener(_onBridgeForDraftRecovery);
     _controller.dispose();
     super.dispose();
   }
@@ -115,7 +209,7 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   String get _editorUrl =>
-      '${widget.session.siteUrl}/console/posts/editor?name=${Uri.encodeComponent(widget.post.name)}';
+      _target.editorUrl(widget.session.siteUrl, widget.post.name);
 
   UnmodifiableListView<UserScript> _buildUserScripts() {
     return UnmodifiableListView([
@@ -155,6 +249,16 @@ class _EditorScreenState extends State<EditorScreen> {
     );
     await webView.evaluateJavascript(
       source: 'window.haloEditorBridge && window.haloEditorBridge.probe();',
+    );
+  }
+
+  Future<void> _openMediaInsertSheet() async {
+    if (_controller.isBusy || !_controller.bridge.isReady) return;
+    await showEditorMediaInsertSheet(
+      context,
+      api: widget.api,
+      session: widget.session,
+      bridge: _controller.bridge,
     );
   }
 
@@ -205,12 +309,13 @@ class _EditorScreenState extends State<EditorScreen> {
   Future<void> _publish() async {
     if (_controller.isBusy) return;
     final updating = _controller.post.published;
+    final item = _target.singularLabel;
     final confirmed = await showAppConfirmDialog(
       context,
-      title: updating ? '更新发布文章？' : '发布这篇文章？',
+      title: updating ? '更新发布$item？' : '发布这$item？',
       message: updating
           ? '发布前会先保存当前草稿，再把最新内容更新到站点前台。'
-          : '发布前会先保存当前草稿，成功后文章将出现在站点前台（受文章可见性设置影响）。',
+          : '发布前会先保存当前草稿，成功后$item将出现在站点前台（受可见性设置影响）。',
       confirmLabel: updating ? '更新发布' : '发布',
     );
     if (!confirmed || !mounted) return;
@@ -219,7 +324,10 @@ class _EditorScreenState extends State<EditorScreen> {
     if (published) {
       final stillDirty = await _controller.hasLiveUnsavedChanges();
       if (!mounted) return;
-      showAppSnack(context, stillDirty ? '已发布，但发布期间产生的新修改仍保存在草稿中' : '文章已发布');
+      showAppSnack(
+        context,
+        stillDirty ? '已发布，但发布期间产生的新修改仍保存在草稿中' : '$item已发布',
+      );
     } else {
       showAppSnack(
         context,
@@ -235,7 +343,7 @@ class _EditorScreenState extends State<EditorScreen> {
     if (result?['ok'] != true) {
       showAppSnack(
         context,
-        '未找到 Halo 文章设置按钮，可在“更多”中切换原样网页或打开编辑器诊断。',
+        '未找到 Halo ${_target.settingsTooltip}按钮，可在“更多”中切换原样网页或打开编辑器诊断。',
         isError: true,
       );
     }
@@ -268,7 +376,7 @@ class _EditorScreenState extends State<EditorScreen> {
     }
     await openInAppBrowser(
       context,
-      url: widget.session.postPreviewUrl(_controller.post.name),
+      url: _target.previewUrl(widget.session.siteUrl, _controller.post.name),
       title: _controller.post.title,
     );
   }
@@ -366,6 +474,7 @@ class _EditorScreenState extends State<EditorScreen> {
         return;
       }
       if (choice == _LeaveChoice.discard) {
+        await _controller.clearStoredLocalBackup();
         _popEditor();
         return;
       }
@@ -444,7 +553,7 @@ class _EditorScreenState extends State<EditorScreen> {
               ),
               actions: [
                 IconButton(
-                  tooltip: '文章设置',
+                  tooltip: _target.settingsTooltip,
                   onPressed: bridge.isReady ? _openPostSettings : null,
                   icon: const Icon(Icons.tune_rounded),
                 ),
@@ -469,15 +578,17 @@ class _EditorScreenState extends State<EditorScreen> {
                       enabled: bridge.isReady && !_controller.isBusy,
                       child: _MenuRow(
                         icon: Icons.publish_rounded,
-                        label: post.published ? '更新发布' : '发布文章',
+                        label: post.published
+                            ? '更新发布'
+                            : _target.publishActionLabel,
                       ),
                     ),
                     PopupMenuItem(
                       value: _EditorMenu.preview,
                       enabled: bridge.isReady && !_controller.isBusy,
-                      child: const _MenuRow(
+                      child: _MenuRow(
                         icon: Icons.open_in_new_rounded,
-                        label: '预览文章',
+                        label: _target.previewActionLabel,
                       ),
                     ),
                     PopupMenuItem(
@@ -517,6 +628,7 @@ class _EditorScreenState extends State<EditorScreen> {
                   child: NativeEditorToolbar(
                     controller: bridge,
                     onEditLink: _editLink,
+                    onInsertImage: _openMediaInsertSheet,
                   ),
                 ),
               ],
@@ -561,7 +673,8 @@ class _EditorScreenState extends State<EditorScreen> {
       onUpdateVisitedHistory: (webView, uri, _) async {
         final url = uri?.toString() ?? '';
         bridge.updateCurrentUrl(url);
-        if (!_isLoginUrl(url) && url.contains('/posts/editor')) {
+        if (!_isLoginUrl(url) &&
+            url.contains(_target.editorPathSegment)) {
           await _injectMobileCssAndBridge(webView);
         }
       },

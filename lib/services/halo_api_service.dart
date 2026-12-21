@@ -265,6 +265,144 @@ class HaloApiService implements HaloApi {
     }, '获取标签失败');
   }
 
+  static String _uniqueResourceName(String prefix) {
+    return '$prefix-${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}';
+  }
+
+  @override
+  Future<HaloCategory> createCategory(HaloCategoryInput input) {
+    return _guard(() async {
+      final displayName = input.displayName.trim();
+      final slug = input.slug.trim();
+      if (displayName.isEmpty) throw const HaloApiException('分类名称不能为空');
+      if (slug.isEmpty) throw const HaloApiException('分类别名不能为空');
+      final parent = input.parentName?.trim() ?? '';
+      final payload = <String, dynamic>{
+        'apiVersion': 'content.halo.run/v1alpha1',
+        'kind': 'Category',
+        'metadata': {'name': _uniqueResourceName('category')},
+        'spec': {
+          'displayName': displayName,
+          'slug': slug,
+          'description': input.description.trim(),
+          'cover': input.cover.trim(),
+          'priority': input.priority,
+          'hideFromList': input.hideFromList,
+          if (parent.isNotEmpty) 'parent': parent,
+        },
+      };
+      final response = await _dio.post<dynamic>(
+        '/apis/content.halo.run/v1alpha1/categories',
+        data: payload,
+      );
+      final body = response.data;
+      if (body is Map) return HaloCategory.fromJson(jsonMap(body));
+      throw const HaloApiException('分类已创建，但服务器返回了无法识别的数据');
+    }, '新建分类失败');
+  }
+
+  @override
+  Future<HaloCategory> updateCategory(String name, HaloCategoryInput input) {
+    return _guard(() async {
+      final displayName = input.displayName.trim();
+      final slug = input.slug.trim();
+      if (displayName.isEmpty) throw const HaloApiException('分类名称不能为空');
+      if (slug.isEmpty) throw const HaloApiException('分类别名不能为空');
+      final path = '/apis/content.halo.run/v1alpha1/categories/$name';
+      final data = await _getMap(path, fallback: '读取分类失败');
+      final spec = Map<String, dynamic>.from(jsonMap(data['spec']));
+      spec['displayName'] = displayName;
+      spec['slug'] = slug;
+      spec['description'] = input.description.trim();
+      spec['cover'] = input.cover.trim();
+      spec['priority'] = input.priority;
+      spec['hideFromList'] = input.hideFromList;
+      final parent = input.parentName?.trim() ?? '';
+      if (parent.isEmpty) {
+        spec.remove('parent');
+      } else if (parent != name) {
+        spec['parent'] = parent;
+      }
+      final updated = Map<String, dynamic>.from(data)..['spec'] = spec;
+      final response = await _dio.put<dynamic>(path, data: updated);
+      final body = response.data;
+      return HaloCategory.fromJson(body is Map ? jsonMap(body) : updated);
+    }, '更新分类失败');
+  }
+
+  @override
+  Future<void> deleteCategory(String name) {
+    return _guard(() async {
+      await _dio.delete<dynamic>(
+        '/apis/content.halo.run/v1alpha1/categories/$name',
+      );
+    }, '删除分类失败');
+  }
+
+  @override
+  Future<HaloTag> createTag(HaloTagInput input) {
+    return _guard(() async {
+      final displayName = input.displayName.trim();
+      final slug = input.slug.trim();
+      if (displayName.isEmpty) throw const HaloApiException('标签名称不能为空');
+      if (slug.isEmpty) throw const HaloApiException('标签别名不能为空');
+      final color = input.color.trim();
+      final payload = <String, dynamic>{
+        'apiVersion': 'content.halo.run/v1alpha1',
+        'kind': 'Tag',
+        'metadata': {'name': _uniqueResourceName('tag')},
+        'spec': {
+          'displayName': displayName,
+          'slug': slug,
+          'description': input.description.trim(),
+          'cover': input.cover.trim(),
+          if (color.isNotEmpty) 'color': color,
+        },
+      };
+      final response = await _dio.post<dynamic>(
+        '/apis/content.halo.run/v1alpha1/tags',
+        data: payload,
+      );
+      final body = response.data;
+      if (body is Map) return HaloTag.fromJson(jsonMap(body));
+      throw const HaloApiException('标签已创建，但服务器返回了无法识别的数据');
+    }, '新建标签失败');
+  }
+
+  @override
+  Future<HaloTag> updateTag(String name, HaloTagInput input) {
+    return _guard(() async {
+      final displayName = input.displayName.trim();
+      final slug = input.slug.trim();
+      if (displayName.isEmpty) throw const HaloApiException('标签名称不能为空');
+      if (slug.isEmpty) throw const HaloApiException('标签别名不能为空');
+      final path = '/apis/content.halo.run/v1alpha1/tags/$name';
+      final data = await _getMap(path, fallback: '读取标签失败');
+      final spec = Map<String, dynamic>.from(jsonMap(data['spec']));
+      spec['displayName'] = displayName;
+      spec['slug'] = slug;
+      spec['description'] = input.description.trim();
+      spec['cover'] = input.cover.trim();
+      final color = input.color.trim();
+      if (color.isEmpty) {
+        spec.remove('color');
+      } else {
+        spec['color'] = color;
+      }
+      final updated = Map<String, dynamic>.from(data)..['spec'] = spec;
+      final response = await _dio.put<dynamic>(path, data: updated);
+      final body = response.data;
+      return HaloTag.fromJson(body is Map ? jsonMap(body) : updated);
+    }, '更新标签失败');
+  }
+
+  @override
+  Future<void> deleteTag(String name) {
+    return _guard(() async {
+      await _dio.delete<dynamic>('/apis/content.halo.run/v1alpha1/tags/$name');
+    }, '删除标签失败');
+  }
+
   static Map<String, dynamic> buildPostListParams(PostQuery query) {
     final isRecycle = query.status == PostStatusFilter.recycleBin;
     final params = <String, dynamic>{
@@ -478,6 +616,213 @@ class HaloApiService implements HaloApi {
     return _guard(() async {
       await _dio.delete<dynamic>('/apis/content.halo.run/v1alpha1/posts/$name');
     }, '彻底删除文章失败');
+  }
+
+  static Map<String, dynamic> buildSinglePageListParams(PostQuery query) {
+    final labels = <String>[
+      query.status == PostStatusFilter.recycleBin
+          ? 'content.halo.run/deleted=true'
+          : 'content.halo.run/deleted=false',
+    ];
+    switch (query.status) {
+      case PostStatusFilter.published:
+      case PostStatusFilter.withUnpublishedChanges:
+        labels.add('content.halo.run/published=true');
+      case PostStatusFilter.draft:
+        labels.add('content.halo.run/published=false');
+      case PostStatusFilter.all:
+      case PostStatusFilter.recycleBin:
+        break;
+    }
+    final params = <String, dynamic>{
+      'page': query.page,
+      'size': query.size,
+      'sort': query.sort.queryValue,
+      'labelSelector': labels,
+    };
+    final keyword = query.keyword.trim();
+    if (keyword.isNotEmpty) params['keyword'] = keyword;
+    return params;
+  }
+
+  @override
+  Future<HaloPostPage> fetchSinglePages(PostQuery query) {
+    return _guard(() async {
+      final data = await _getMap(
+        '/apis/api.console.halo.run/v1alpha1/singlepages',
+        query: buildSinglePageListParams(query),
+        fallback: '获取单页面列表失败',
+      );
+      return HaloPostPage.fromJson(
+        data,
+        requestedPage: query.page,
+        requestedSize: query.size,
+      );
+    }, '获取单页面列表失败');
+  }
+
+  @override
+  Future<HaloPostSummary?> fetchSinglePageByName(String name) {
+    return _guard(() async {
+      try {
+        final response = await _dio.get<dynamic>(
+          '/apis/content.halo.run/v1alpha1/singlepages/$name',
+        );
+        final body = response.data;
+        if (body is Map && body.isNotEmpty) {
+          final parsed = HaloPostSummary.fromListedPostJson(jsonMap(body));
+          return parsed.name.isEmpty ? null : parsed;
+        }
+        return null;
+      } on DioException catch (error) {
+        if (error.response?.statusCode == 404) return null;
+        rethrow;
+      }
+    }, '读取单页面信息失败');
+  }
+
+  @override
+  Future<HaloPostSummary> createSinglePageDraft({String? title}) {
+    return _guard(() async {
+      final suffix = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
+      final resolvedTitle = title?.trim().isNotEmpty == true
+          ? title!.trim()
+          : '无标题页面';
+      final html = '<p></p>';
+      final response = await _dio.post<dynamic>(
+        '/apis/api.console.halo.run/v1alpha1/singlepages',
+        data: {
+          'page': {
+            'apiVersion': 'content.halo.run/v1alpha1',
+            'kind': 'SinglePage',
+            'metadata': {'name': 'singlepage-$suffix'},
+            'spec': {
+              'title': resolvedTitle,
+              'slug': 'page-$suffix',
+              'cover': '',
+              'deleted': false,
+              'publish': false,
+              'pinned': false,
+              'allowComment': true,
+              'visible': 'PUBLIC',
+              'priority': 0,
+              'excerpt': {'autoGenerate': true, 'raw': ''},
+              'htmlMetas': <dynamic>[],
+            },
+          },
+          'content': {'raw': html, 'content': html, 'rawType': 'HTML'},
+        },
+      );
+      final body = response.data;
+      if (body is! Map) {
+        throw const HaloApiException('创建页面草稿成功，但服务器返回了无法识别的数据');
+      }
+      final parsed = HaloPostSummary.fromListedPostJson(jsonMap(body));
+      if (parsed.name.isEmpty) {
+        throw const HaloApiException('创建页面草稿成功，但服务器未返回页面标识');
+      }
+      return parsed;
+    }, '创建页面草稿失败');
+  }
+
+  @override
+  Future<HaloPostContent> fetchSinglePageHeadContent(String name) {
+    return _guard(() async {
+      final data = await _getMap(
+        '/apis/api.console.halo.run/v1alpha1/singlepages/$name/head-content',
+        fallback: '读取页面正文快照失败',
+      );
+      return HaloPostContent.fromJson(data);
+    }, '读取页面正文快照失败');
+  }
+
+  @override
+  Future<HaloPostContent> saveSinglePageContent({
+    required String pageName,
+    required String htmlContent,
+    String? rawContent,
+    String? rawType,
+    String? snapshotName,
+  }) {
+    return _guard(() async {
+      final current = snapshotName == null
+          ? await fetchSinglePageHeadContent(pageName)
+          : null;
+      final effectiveSnapshot = snapshotName ?? current?.snapshotName;
+      final effectiveRawType = (rawType != null && rawType.isNotEmpty)
+          ? rawType
+          : (current?.rawType ?? 'HTML');
+      final response = await _dio.put<dynamic>(
+        '/apis/api.console.halo.run/v1alpha1/singlepages/$pageName/content',
+        data: {
+          'raw': rawContent ?? htmlContent,
+          'content': htmlContent,
+          'rawType': effectiveRawType,
+          if (effectiveSnapshot != null && effectiveSnapshot.isNotEmpty)
+            'snapshotName': effectiveSnapshot,
+        },
+      );
+      final saved = response.data;
+      if (saved is Map && saved.isNotEmpty) {
+        return HaloPostContent.fromJson(jsonMap(saved));
+      }
+      return await fetchSinglePageHeadContent(pageName);
+    }, '保存页面草稿失败');
+  }
+
+  @override
+  Future<void> publishSinglePage(String name, {String? headSnapshot}) {
+    return _guard(() async {
+      await _dio.put<dynamic>(
+        '/apis/api.console.halo.run/v1alpha1/singlepages/$name/publish',
+      );
+    }, '发布页面失败');
+  }
+
+  Future<Map<String, dynamic>> _updateSinglePageResource(
+    String name,
+    void Function(Map<String, dynamic> spec) mutate,
+  ) async {
+    final path = '/apis/content.halo.run/v1alpha1/singlepages/$name';
+    final data = await _getMap(path, fallback: '读取单页面信息失败');
+    final spec = Map<String, dynamic>.from(jsonMap(data['spec']));
+    mutate(spec);
+    final updated = Map<String, dynamic>.from(data)..['spec'] = spec;
+    await _dio.put<dynamic>(path, data: updated);
+    return updated;
+  }
+
+  @override
+  Future<void> unpublishSinglePage(String name) {
+    return _guard(() async {
+      await _updateSinglePageResource(
+        name,
+        (spec) => spec['publish'] = false,
+      );
+    }, '取消发布页面失败');
+  }
+
+  @override
+  Future<void> recycleSinglePage(String name) {
+    return _guard(() async {
+      await _updateSinglePageResource(name, (spec) => spec['deleted'] = true);
+    }, '移入回收站失败');
+  }
+
+  @override
+  Future<void> restoreSinglePage(String name) {
+    return _guard(() async {
+      await _updateSinglePageResource(name, (spec) => spec['deleted'] = false);
+    }, '恢复页面失败');
+  }
+
+  @override
+  Future<void> deleteSinglePagePermanently(String name) {
+    return _guard(() async {
+      await _dio.delete<dynamic>(
+        '/apis/content.halo.run/v1alpha1/singlepages/$name',
+      );
+    }, '彻底删除页面失败');
   }
 
   static String renderPlainTextHtml(String raw) {
