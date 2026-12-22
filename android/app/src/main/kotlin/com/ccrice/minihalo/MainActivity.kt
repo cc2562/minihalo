@@ -1,4 +1,4 @@
-package com.example.minihalo
+package com.ccrice.minihalo
 
 import io.flutter.embedding.android.FlutterActivity
 

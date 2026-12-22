@@ -8,7 +8,7 @@
 PRODUCT_NAME = minihalo
 
 // The application's bundle identifier
-PRODUCT_BUNDLE_IDENTIFIER = com.example.minihalo
+PRODUCT_BUNDLE_IDENTIFIER = com.ccrice.minihalo
 
 // The copyright displayed in application information
-PRODUCT_COPYRIGHT = Copyright © 2026 com.example. All rights reserved.
+PRODUCT_COPYRIGHT = Copyright © 2026 com.ccrice. All rights reserved.
