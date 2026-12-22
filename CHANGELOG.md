@@ -11,6 +11,7 @@
 ### 新增
 
 - 应用内接入 `miniHalo` 品牌矢量 Logo（`assets/images/minihalo_logo.svg` + `MiniHaloLogo` 组件），替换启动屏、M3E 引导页、连接站点页与设置“关于”页的旧占位图标。
+- 新增面向用户的简洁 `README.md` 介绍文档与 `v1.0.0` 版本徽章。
 
 ### 变更
 
