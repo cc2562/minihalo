@@ -715,4 +715,31 @@ void main() {
     expect(find.textContaining('PAT'), findsNothing);
     expect(find.text('Halo 站点地址'), findsOneWidget);
   });
+
+  testWidgets('首次未登录展示 M3E 引导页并可进入连接站点页', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = AppController(storage: _NoopStorage());
+    controller.initializing = false;
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(MiniHaloApp(controller: controller));
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('miniHalo'), findsOneWidget);
+    expect(find.text('开始连接'), findsOneWidget);
+    expect(find.text('Halo 站点地址'), findsNothing);
+
+    await tester.tap(find.text('开始连接'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Halo 站点地址'), findsOneWidget);
+    expect(find.text('连接到站点'), findsOneWidget);
+  });
 }

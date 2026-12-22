@@ -9,11 +9,12 @@ import '../../services/settings_storage_service.dart';
 import '../../widgets/app_feedback.dart';
 import '../../widgets/halo_image.dart';
 import '../../widgets/m3e_filter_group.dart';
+import '../../widgets/minihalo_logo.dart';
 import '../../widgets/segmented_list.dart';
 import '../browser/in_app_browser_screen.dart';
 import '../sites/site_switcher_sheet.dart';
 
-const String kMiniHaloVersion = '0.9.0+9';
+const String kMiniHaloVersion = '1.0.0+10';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key, required this.controller});
@@ -338,18 +339,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
                       child: Row(
                         children: [
-                          Container(
-                            width: 40,
-                            height: 40,
-                            decoration: BoxDecoration(
-                              color: colors.primaryContainer,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Icon(
-                              Icons.auto_stories_rounded,
-                              color: colors.onPrimaryContainer,
-                            ),
-                          ),
+                          const MiniHaloLogo(size: 42),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Column(

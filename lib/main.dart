@@ -6,6 +6,7 @@ import 'app/app_theme.dart';
 import 'app/home_shell.dart';
 import 'features/auth/auth_screen.dart';
 import 'models/halo_session.dart';
+import 'widgets/minihalo_logo.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -126,25 +127,12 @@ class _LaunchSplash extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     return Scaffold(
       body: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 64,
-              height: 64,
-              decoration: BoxDecoration(
-                color: colors.primaryContainer,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Icon(
-                Icons.auto_stories_rounded,
-                size: 34,
-                color: colors.onPrimaryContainer,
-              ),
-            ),
+            const MiniHaloLogo(size: 84),
             const SizedBox(height: 20),
             const M3ELoadingIndicator(),
           ],

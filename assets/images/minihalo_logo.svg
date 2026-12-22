@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  
+  <rect width="1024" height="1024" fill="#EDE8FC" />
+
+  
+  <circle cx="512" cy="512" r="380" fill="#DAD0FC" />
+
+  
+  <circle cx="512" cy="512" r="308" fill="#C4B5FB" />
+
+  
+  <circle cx="512" cy="492" r="236" fill="#FCE292" />
+
+  
+  <circle cx="512" cy="512" r="236" fill="#FFFFFF" />
+
+  
+  <circle cx="512" cy="512" r="194" fill="#5D38F5" />
+
+  
+  <g fill="#FFFFFF">
+    
+    <path d="M 455 397
+             Q 512 390 569 397
+             Q 577 399 576 407
+             L 570 434
+             Q 568 441 560 441
+             L 464 441
+             Q 456 441 454 434
+             L 448 407
+             Q 447 399 455 397 Z" />
+
+    
+    <path fill-rule="evenodd" d="M 465 456
+             L 559 456
+             Q 565 456 567 462
+             L 592 528
+             Q 596 538 590 547
+             Q 548 592 525 654
+             Q 522 661 516 661
+             L 516 557
+             A 18 18 0 1 0 508 557
+             L 508 661
+             Q 502 661 499 654
+             Q 476 592 434 547
+             Q 428 538 432 528
+             L 457 462
+             Q 459 456 465 456 Z" />
+  </g>
+</svg>

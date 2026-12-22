@@ -35,8 +35,12 @@ class AttachmentController extends ChangeNotifier {
   List<HaloAttachmentPolicy> _policies = const [];
   List<HaloAttachmentGroup> _groups = const [];
   final Set<String> _busyNames = <String>{};
+  final Map<String, DateTime> _deletedTombstones = <String, DateTime>{};
   Timer? _searchTimer;
   Timer? _uploadRefreshTimer;
+  Timer? _deleteRefreshTimer;
+
+  static const Duration _tombstoneTtl = Duration(seconds: 4);
 
   bool loading = false;
   bool loadingMore = false;
@@ -238,7 +242,7 @@ class AttachmentController extends ChangeNotifier {
           _query.copyWith(page: 1, size: 100000),
         );
         if (generation != _generation || _disposed) return;
-        final items = all.items;
+        final items = _filterTombstones(all.items, pruneMissing: true);
         _scanCache = items;
         _scanKey = _scanKeyFor(_query);
         final end = math.min(pageSize, items.length);
@@ -251,8 +255,10 @@ class AttachmentController extends ChangeNotifier {
           _query.copyWith(page: 1, size: pageSize),
         );
         if (generation != _generation || _disposed) return;
-        _attachments = page.items;
-        total = page.total;
+        final filtered = _filterTombstones(page.items);
+        final hiddenCount = page.items.length - filtered.length;
+        _attachments = filtered;
+        total = math.max(filtered.length, page.total - hiddenCount);
         hasMore = page.hasNext;
         _serverPage = 1;
         _scanCache = null;
@@ -313,12 +319,12 @@ class AttachmentController extends ChangeNotifier {
         );
         if (generation != _generation || _disposed) return;
         final existing = _attachments.map((item) => item.name).toSet();
-        final fresh = page.items
+        final fresh = _filterTombstones(page.items)
             .where((item) => existing.add(item.name))
             .toList(growable: false);
         _attachments = <HaloAttachment>[..._attachments, ...fresh];
         _serverPage = nextPage;
-        total = page.total;
+        total = math.max(_attachments.length, page.total - _activeTombstoneCount());
         hasMore = page.hasNext && fresh.isNotEmpty;
       }
     } catch (e) {
@@ -363,17 +369,24 @@ class AttachmentController extends ChangeNotifier {
   }
 
   Future<void> deleteAttachment(HaloAttachment attachment) async {
-    await _runAttachmentMutation(attachment, () async {
-      await api.deleteAttachment(attachment.name);
-      _dropLocally(attachment.name);
-      return attachment;
-    });
+    await _runAttachmentMutation(
+      attachment,
+      () async {
+        await api.deleteAttachment(attachment.name);
+        _markDeleted(attachment.name);
+        _dropLocally(attachment.name);
+        return attachment;
+      },
+      reloadAfter: false,
+    );
+    _scheduleRefreshAfterDelete();
   }
 
   Future<T> _runAttachmentMutation<T>(
     HaloAttachment attachment,
-    Future<T> Function() action,
-  ) async {
+    Future<T> Function() action, {
+    bool reloadAfter = true,
+  }) async {
     if (_busyNames.contains(attachment.name) || _disposed) {
       throw StateError('该附件正在处理中');
     }
@@ -383,7 +396,9 @@ class AttachmentController extends ChangeNotifier {
       final result = await action();
       if (!_disposed) {
         _notify();
-        unawaited(_reload(keepItems: _attachments.isNotEmpty));
+        if (reloadAfter) {
+          unawaited(_reload(keepItems: _attachments.isNotEmpty));
+        }
       }
       return result;
     } finally {
@@ -392,6 +407,43 @@ class AttachmentController extends ChangeNotifier {
         _notify();
       }
     }
+  }
+
+  void _markDeleted(String name) {
+    _deletedTombstones[name] = DateTime.now().add(_tombstoneTtl);
+  }
+
+  int _activeTombstoneCount() {
+    final now = DateTime.now();
+    _deletedTombstones.removeWhere((_, expiresAt) => now.isAfter(expiresAt));
+    return _deletedTombstones.length;
+  }
+
+  List<HaloAttachment> _filterTombstones(
+    List<HaloAttachment> items, {
+    bool pruneMissing = false,
+  }) {
+    if (_deletedTombstones.isEmpty) return items;
+    final now = DateTime.now();
+    _deletedTombstones.removeWhere((_, expiresAt) => now.isAfter(expiresAt));
+    if (_deletedTombstones.isEmpty) return items;
+    if (pruneMissing) {
+      final seenNames = items.map((item) => item.name).toSet();
+      _deletedTombstones.removeWhere((name, _) => !seenNames.contains(name));
+      if (_deletedTombstones.isEmpty) return items;
+    }
+    return items
+        .where((item) => !_deletedTombstones.containsKey(item.name))
+        .toList(growable: false);
+  }
+
+  void _scheduleRefreshAfterDelete() {
+    _deleteRefreshTimer?.cancel();
+    _deleteRefreshTimer = Timer(const Duration(milliseconds: 700), () {
+      if (!_disposed && _initialized) {
+        unawaited(_reload(keepItems: _attachments.isNotEmpty));
+      }
+    });
   }
 
   void _applyUpdated(HaloAttachment updated) {
@@ -515,6 +567,7 @@ class AttachmentController extends ChangeNotifier {
       for (final item in list) {
         try {
           await api.deleteAttachment(item.name);
+          _markDeleted(item.name);
           _dropLocally(item.name);
           succeeded++;
         } catch (e) {
@@ -524,7 +577,7 @@ class AttachmentController extends ChangeNotifier {
       }
       if (!_disposed) {
         _notify();
-        await _reload(keepItems: _attachments.isNotEmpty);
+        _scheduleRefreshAfterDelete();
       }
     } finally {
       if (!_disposed) {
@@ -590,6 +643,7 @@ class AttachmentController extends ChangeNotifier {
     _disposed = true;
     _searchTimer?.cancel();
     _uploadRefreshTimer?.cancel();
+    _deleteRefreshTimer?.cancel();
     super.dispose();
   }
 }
