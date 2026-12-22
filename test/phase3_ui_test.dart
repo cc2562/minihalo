@@ -432,18 +432,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(tester.takeException(), isNull);
     expect(find.text('账号与站点'), findsOneWidget);
-    expect(find.text('外观'), findsOneWidget);
+    expect(find.text('外观'), findsNothing);
     expect(find.text('站长'), findsOneWidget);
-
-    await tester.scrollUntilVisible(
-      find.text('深色').hitTestable(),
-      180,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pump(const Duration(milliseconds: 200));
-    await tester.tap(find.text('深色').hitTestable().first);
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(controller.themeMode, ThemeMode.dark);
 
     await tester.scrollUntilVisible(
       find.text('自动保存草稿'),

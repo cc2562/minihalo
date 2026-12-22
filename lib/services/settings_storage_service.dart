@@ -37,6 +37,26 @@ class EditorPreferences {
   }
 }
 
+class AppColorPreferences {
+  const AppColorPreferences({
+    this.useDynamicColor = false,
+    this.seedColorKey = 'lavender',
+  });
+
+  final bool useDynamicColor;
+  final String seedColorKey;
+
+  AppColorPreferences copyWith({
+    bool? useDynamicColor,
+    String? seedColorKey,
+  }) {
+    return AppColorPreferences(
+      useDynamicColor: useDynamicColor ?? this.useDynamicColor,
+      seedColorKey: seedColorKey ?? this.seedColorKey,
+    );
+  }
+}
+
 class SettingsStorageService {
   SettingsStorageService({SharedPreferences? preferences})
     : _prefs = preferences;
@@ -45,11 +65,30 @@ class SettingsStorageService {
   static const _kAutoSaveInterval = 'minihalo_editor_auto_save_interval';
   static const _kStrippedByDefault = 'minihalo_editor_stripped_default';
   static const _kDeveloperDiagnostics = 'minihalo_editor_diagnostics';
+  static const _kUseDynamicColor = 'minihalo_use_dynamic_color';
+  static const _kSeedColorKey = 'minihalo_seed_color_key';
 
   SharedPreferences? _prefs;
 
   Future<SharedPreferences> _instance() async {
     return _prefs ??= await SharedPreferences.getInstance();
+  }
+
+  Future<AppColorPreferences> loadColorPreferences() async {
+    final prefs = await _instance();
+    return AppColorPreferences(
+      useDynamicColor: prefs.getBool(_kUseDynamicColor) ?? false,
+      seedColorKey: prefs.getString(_kSeedColorKey) ?? 'lavender',
+    );
+  }
+
+  Future<AppColorPreferences> saveColorPreferences(
+    AppColorPreferences preferences,
+  ) async {
+    final prefs = await _instance();
+    await prefs.setBool(_kUseDynamicColor, preferences.useDynamicColor);
+    await prefs.setString(_kSeedColorKey, preferences.seedColorKey);
+    return preferences;
   }
 
   Future<EditorPreferences> load() async {

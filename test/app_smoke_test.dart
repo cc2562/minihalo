@@ -461,16 +461,7 @@ void main() {
     expect(find.text('写新文章'), findsOneWidget);
     expect(find.text('1234'), findsOneWidget);
     expect(find.byIcon(Icons.article_outlined), findsOneWidget);
-
-    await tester.tap(find.byTooltip('切换主题'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
-    expect(find.text('外观主题'), findsOneWidget);
-    await tester.tap(find.text('深色'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 900));
-    expect(tester.takeException(), isNull);
-    expect(controller.themeMode, ThemeMode.dark);
+    expect(find.byTooltip('切换主题'), findsNothing);
 
     await tester.scrollUntilVisible(
       find.text('Flutter 混合编辑器实践'),
@@ -657,7 +648,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     expect(tester.takeException(), isNull);
     expect(find.text('账号与站点'), findsOneWidget);
-    expect(find.text('外观'), findsOneWidget);
+    expect(find.text('外观'), findsNothing);
 
     Navigator.of(tester.element(find.text('账号与站点'))).pop();
     await tester.pump();

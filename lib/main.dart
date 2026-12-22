@@ -60,19 +60,16 @@ class _MiniHaloAppState extends State<MiniHaloApp> {
     _lastSession = currentSession;
   }
 
-  M3EThemeController _themeControllerFor(ThemeMode mode) {
-    if (_themeController != null && _appliedThemeMode == mode) {
+  M3EThemeController _themeControllerFor() {
+    if (_themeController != null && _appliedThemeMode == ThemeMode.light) {
       return _themeController!;
     }
     final previous = _themeController;
     final next = M3EThemeController();
-    if (mode == ThemeMode.dark) {
-      next.setBrightness(Brightness.dark);
-    } else if (mode == ThemeMode.light) {
-      next.setBrightness(Brightness.light);
-    }
+    // Temporarily force light mode across the entire app until dark mode polish returns.
+    next.setBrightness(Brightness.light);
     _themeController = next;
-    _appliedThemeMode = mode;
+    _appliedThemeMode = ThemeMode.light;
     if (previous != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => previous.dispose());
     }
@@ -85,8 +82,7 @@ class _MiniHaloAppState extends State<MiniHaloApp> {
       listenable: widget.controller,
       builder: (context, _) {
         final controller = widget.controller;
-        final mode = controller.themeMode;
-        final m3eController = _themeControllerFor(mode);
+        final m3eController = _themeControllerFor();
         final Widget home;
         if (controller.initializing) {
           home = const _LaunchSplash();
@@ -104,16 +100,16 @@ class _MiniHaloAppState extends State<MiniHaloApp> {
           );
         }
 
+        final colorPrefs = controller.colorPreferences;
+        final preset = resolveMiniHaloPreset(colorPrefs.seedColorKey);
         return M3EMaterialApp(
           title: 'MiniHalo',
           debugShowCheckedModeBanner: false,
           navigatorKey: _navigatorKey,
-          data: buildMiniHaloThemeData(),
-          autoTheming: mode == ThemeMode.system,
-          initialTheme: mode == ThemeMode.dark
-              ? Brightness.dark
-              : Brightness.light,
-          dynamicColoring: true,
+          data: buildMiniHaloThemeData(seedColor: preset.seedColor),
+          autoTheming: false,
+          initialTheme: Brightness.light,
+          dynamicColoring: colorPrefs.useDynamicColor,
           controller: m3eController,
           locale: const Locale('zh', 'CN'),
           supportedLocales: const [Locale('zh', 'CN'), Locale('en', 'US')],

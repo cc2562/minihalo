@@ -1,7 +1,9 @@
 import 'package:in_app_webview_flutter/flutter_inappwebview.dart';
+import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_controller.dart';
+import '../../app/app_theme.dart';
 import '../../models/halo_session.dart';
 import '../../services/settings_storage_service.dart';
 import '../../widgets/app_feedback.dart';
@@ -11,7 +13,7 @@ import '../../widgets/segmented_list.dart';
 import '../browser/in_app_browser_screen.dart';
 import '../sites/site_switcher_sheet.dart';
 
-const String kMiniHaloVersion = '0.7.0+7';
+const String kMiniHaloVersion = '0.8.0+8';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key, required this.controller});
@@ -131,43 +133,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const _SectionHeader(title: '账号与站点'),
               _buildAccountSection(context, session),
               const SizedBox(height: 22),
-              const _SectionHeader(title: '外观'),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: M3EFilterGroup(
-                  selectedIndex: switch (controller.themeMode) {
-                    ThemeMode.system => 0,
-                    ThemeMode.light => 1,
-                    ThemeMode.dark => 2,
-                  },
-                  semanticLabel: '主题模式',
-                  options: [
-                    M3EFilterOption(
-                      label: '跟随系统',
-                      onTap: () => controller.setThemeMode(ThemeMode.system),
-                    ),
-                    M3EFilterOption(
-                      label: '浅色',
-                      onTap: () => controller.setThemeMode(ThemeMode.light),
-                    ),
-                    M3EFilterOption(
-                      label: '深色',
-                      onTap: () => controller.setThemeMode(ThemeMode.dark),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 8),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                child: Text(
-                  '支持 Android 动态取色，主题偏好会立即生效并持久化。',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
+              const _SectionHeader(title: '主题配色'),
+              _buildThemeColorSection(context),
               const SizedBox(height: 22),
               const _SectionHeader(title: '编辑器偏好'),
               SegmentedList(
@@ -456,6 +423,71 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  Widget _buildThemeColorSection(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final colorPrefs = widget.controller.colorPreferences;
+    final useDynamic = colorPrefs.useDynamicColor;
+    final selectedKey = colorPrefs.seedColorKey;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SegmentedList(
+          itemCount: 1,
+          itemBuilder: (context, _) {
+            return SwitchListTile(
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 2,
+              ),
+              secondary: Icon(
+                Icons.wallpaper_rounded,
+                color: useDynamic ? colors.primary : colors.onSurfaceVariant,
+              ),
+              title: const Text(
+                '跟随系统壁纸取色',
+                style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
+              ),
+              subtitle: const Text(
+                '开启后使用 Android 动态配色；关闭则使用下方预设色',
+                style: TextStyle(fontSize: 11.5),
+              ),
+              value: useDynamic,
+              onChanged: (value) {
+                widget.controller.updateColorPreferences(
+                  colorPrefs.copyWith(useDynamicColor: value),
+                );
+              },
+            );
+          },
+        ),
+        const SizedBox(height: 12),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: [
+              for (final preset in kMiniHaloThemePresets)
+                _ThemeColorSwatch(
+                  preset: preset,
+                  selected: !useDynamic && selectedKey == preset.key,
+                  onTap: () {
+                    widget.controller.updateColorPreferences(
+                      colorPrefs.copyWith(
+                        useDynamicColor: false,
+                        seedColorKey: preset.key,
+                      ),
+                    );
+                  },
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildAccountSection(BuildContext context, HaloSession session) {
     final colors = Theme.of(context).colorScheme;
     return SegmentedList(
@@ -548,6 +580,74 @@ class _SettingsScreenState extends State<SettingsScreen> {
             );
         }
       },
+    );
+  }
+}
+
+class _ThemeColorSwatch extends StatelessWidget {
+  const _ThemeColorSwatch({
+    required this.preset,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final MiniHaloThemePreset preset;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: '${preset.label}主题色',
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: SizedBox(
+          width: 58,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AnimatedScale(
+                scale: selected ? 1.08 : 1,
+                duration: const Duration(milliseconds: 180),
+                curve: Curves.easeOutBack,
+                child: ClipPath(
+                  clipper: M3EShapeClipper(
+                    selected ? M3EShapeKind.cookie9Sided : M3EShapeKind.circle,
+                  ),
+                  child: Container(
+                    width: 44,
+                    height: 44,
+                    color: preset.seedColor,
+                    alignment: Alignment.center,
+                    child: selected
+                        ? const Icon(
+                            Icons.check_rounded,
+                            color: Colors.white,
+                            size: 22,
+                          )
+                        : null,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 5),
+              Text(
+                preset.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  color: selected ? colors.primary : colors.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

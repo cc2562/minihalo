@@ -5,7 +5,6 @@ import '../../controllers/dashboard_controller.dart';
 import '../../models/halo_comment.dart';
 import '../../models/halo_post.dart';
 import '../../models/halo_session.dart';
-import '../../models/halo_stats.dart';
 import '../../utils/formatters.dart';
 import '../../widgets/app_feedback.dart';
 import '../../widgets/halo_image.dart';
@@ -276,132 +275,18 @@ class _DashboardContent extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 2),
-        _WelcomeHero(
+        const SizedBox(height: 6),
+        _WelcomeHeader(
           session: session,
-          stats: stats,
           themeMode: themeMode,
           savedSitesCount: savedSitesCount,
           onSwitchSiteTap: onOpenSiteSwitcher,
           onThemeTap: onThemeTap,
           onLogoutTap: onLogoutTap,
         ),
-        const SizedBox(height: 12),
-        _BentoVisitsCard(visits: stats.visits),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            Expanded(
-              child: SizedBox(
-                height: 118,
-                child: _BentoStatCard(
-                  icon: Icons.description_outlined,
-                  shape: M3EShapeKind.cookie9Sided,
-                  label: '文章',
-                  value: formatCompactCount(stats.posts),
-                  hint: stats.posts == null ? '等待同步' : '点开看看全部文章',
-                  background: colors.secondaryContainer,
-                  foreground: colors.onSecondaryContainer,
-                  iconBackground: colors.secondary,
-                  iconForeground: colors.onSecondary,
-                  onTap: onOpenPosts,
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: SizedBox(
-                height: 118,
-                child: _BentoStatCard(
-                  icon: Icons.chat_bubble_outline_rounded,
-                  shape: M3EShapeKind.clover4Leaf,
-                  label: '评论',
-                  value: formatCompactCount(stats.comments),
-                  hint: stats.comments == null ? '等待同步' : '回应每一条留言',
-                  background: colors.tertiaryContainer,
-                  foreground: colors.onTertiaryContainer,
-                  iconBackground: colors.tertiary,
-                  iconForeground: colors.onTertiary,
-                  onTap: onOpenComments,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        _PendingReviewCard(
-          pending: data.pendingComments,
-          onTap: onOpenPendingComments,
-        ),
-        const SizedBox(height: 14),
-        const AppSectionHeader(title: '快捷操作'),
-        const SizedBox(height: 6),
-        _PrimaryCreateCard(onTap: onCreatePost),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            Expanded(
-              child: _QuickAction(
-                icon: Icons.pages_outlined,
-                label: '单页面',
-                onTap: onOpenSinglePages,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _QuickAction(
-                icon: Icons.sell_outlined,
-                label: '分类与标签',
-                onTap: onOpenTaxonomy,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _QuickAction(
-                icon: Icons.open_in_new_rounded,
-                label: '访问站点',
-                onTap: onOpenSite,
-              ),
-            ),
-          ],
-        ),
-        if (data.momentsAvailable || data.linksAvailable) ...[
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              if (data.momentsAvailable)
-                Expanded(
-                  child: _PluginShortcutCard(
-                    icon: Icons.bubble_chart_outlined,
-                    shape: M3EShapeKind.cookie9Sided,
-                    label: '瞬间',
-                    subtitle: '记录此刻片段',
-                    background: colors.tertiaryContainer,
-                    foreground: colors.onTertiaryContainer,
-                    iconBackground: colors.tertiary,
-                    iconForeground: colors.onTertiary,
-                    onTap: onOpenMoments,
-                  ),
-                ),
-              if (data.momentsAvailable && data.linksAvailable)
-                const SizedBox(width: 8),
-              if (data.linksAvailable)
-                Expanded(
-                  child: _PluginShortcutCard(
-                    icon: Icons.link_rounded,
-                    shape: M3EShapeKind.clover4Leaf,
-                    label: '友情链接',
-                    subtitle: '互链喜欢的站点',
-                    background: colors.secondaryContainer,
-                    foreground: colors.onSecondaryContainer,
-                    iconBackground: colors.secondary,
-                    iconForeground: colors.onSecondary,
-                    onTap: onOpenLinks,
-                  ),
-                ),
-            ],
-          ),
-        ],
+        const SizedBox(height: 16),
+        // Single unmistakable M3E hero primary action (largest, highest-contrast element)
+        _PrimaryCreateHero(onTap: onCreatePost),
         if (data.continuePost != null) ...[
           const SizedBox(height: 10),
           _ContinueCard(
@@ -409,6 +294,54 @@ class _DashboardContent extends StatelessWidget {
             onTap: () => onOpenEditor(data.continuePost!),
           ),
         ],
+        const SizedBox(height: 16),
+        // Expressive multi-shape stat cluster: Arch + Cookie12Sided + Pill
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              flex: 6,
+              child: _ArchStatCard(
+                icon: Icons.description_outlined,
+                label: '文章',
+                value: formatCompactCount(stats.posts),
+                hint: stats.posts == null ? '等待同步' : '查看全部文章',
+                background: colors.secondaryContainer,
+                foreground: colors.onSecondaryContainer,
+                iconBackground: colors.secondary,
+                iconForeground: colors.onSecondary,
+                onTap: onOpenPosts,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              flex: 5,
+              child: _CookieVisitsCard(visits: stats.visits),
+            ),
+          ],
+        ).withFixedHeight(154),
+        const SizedBox(height: 12),
+        _CommentsPillCard(
+          comments: stats.comments,
+          onTap: onOpenComments,
+        ),
+        const SizedBox(height: 10),
+        _PendingReviewCard(
+          pending: data.pendingComments,
+          onTap: onOpenPendingComments,
+        ),
+        const SizedBox(height: 22),
+        const AppSectionHeader(title: '快捷入口'),
+        const SizedBox(height: 8),
+        _UnifiedShortcutsList(
+          momentsAvailable: data.momentsAvailable,
+          linksAvailable: data.linksAvailable,
+          onOpenMoments: onOpenMoments,
+          onOpenLinks: onOpenLinks,
+          onOpenSinglePages: onOpenSinglePages,
+          onOpenTaxonomy: onOpenTaxonomy,
+          onOpenSite: onOpenSite,
+        ),
         const SizedBox(height: 22),
         AppSectionHeader(
           title: '最近文章',
@@ -454,10 +387,13 @@ class _DashboardContent extends StatelessWidget {
   }
 }
 
-class _WelcomeHero extends StatelessWidget {
-  const _WelcomeHero({
+extension _DashboardRowHeight on Widget {
+  Widget withFixedHeight(double height) => SizedBox(height: height, child: this);
+}
+
+class _WelcomeHeader extends StatelessWidget {
+  const _WelcomeHeader({
     required this.session,
-    required this.stats,
     required this.themeMode,
     required this.savedSitesCount,
     required this.onSwitchSiteTap,
@@ -466,7 +402,6 @@ class _WelcomeHero extends StatelessWidget {
   });
 
   final HaloSession session;
-  final HaloDashboardStats stats;
   final ThemeMode themeMode;
   final int savedSitesCount;
   final VoidCallback onSwitchSiteTap;
@@ -491,178 +426,94 @@ class _WelcomeHero extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     final displayName = session.preferredName;
     final avatarFallback = SizedBox(
-      width: 50,
-      height: 50,
+      width: 56,
+      height: 56,
       child: ColoredBox(
-        color: colors.primary,
+        color: colors.secondaryContainer,
         child: Center(
           child: Text(
             _initialOf(displayName),
             style: TextStyle(
-              color: colors.onPrimary,
-              fontSize: 22,
+              color: colors.onSecondaryContainer,
+              fontSize: 23,
               fontWeight: FontWeight.w800,
             ),
           ),
         ),
       ),
     );
-    return Container(
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(28),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            colors.primaryContainer,
-            Color.lerp(
-              colors.primaryContainer,
-              colors.tertiaryContainer,
-              0.55,
-            )!,
-            colors.tertiaryContainer,
-          ],
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: colors.shadow.withValues(alpha: 0.12),
-            blurRadius: 24,
-            offset: const Offset(0, 10),
-          ),
-        ],
-      ),
-      child: Stack(
+    // Clean, gradient-free, open M3E header directly on scaffold surface
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
         children: [
-          Positioned(
-            right: -30,
-            top: -38,
-            child: IgnorePointer(
-              child: M3EShapeContainer(
-                kind: M3EShapeKind.sunny,
-                width: 132,
-                height: 132,
-                color: colors.onPrimaryContainer.withValues(alpha: 0.07),
-              ),
+          ClipPath(
+            clipper: const M3EShapeClipper(M3EShapeKind.cookie9Sided),
+            child: HaloImage(
+              url: session.resolvedAvatarUrl,
+              siteUrl: session.siteUrl,
+              width: 56,
+              height: 56,
+              borderRadius: BorderRadius.zero,
+              fallback: avatarFallback,
             ),
           ),
-          Positioned(
-            left: -28,
-            bottom: -46,
-            child: IgnorePointer(
-              child: M3EShapeContainer(
-                kind: M3EShapeKind.cookie9Sided,
-                width: 108,
-                height: 108,
-                color: colors.onPrimaryContainer.withValues(alpha: 0.05),
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
-            child: Row(
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                ClipPath(
-                  clipper: const M3EShapeClipper(M3EShapeKind.cookie9Sided),
-                  child: HaloImage(
-                    url: session.resolvedAvatarUrl,
-                    siteUrl: session.siteUrl,
-                    width: 50,
-                    height: 50,
-                    borderRadius: BorderRadius.zero,
-                    fallback: avatarFallback,
+                Text(
+                  '$_greeting，$displayName',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: colors.onSurface,
+                    fontSize: 21,
+                    height: 1.2,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.3,
                   ),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        '$_greeting，$displayName',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: colors.onPrimaryContainer,
-                          fontSize: 18,
-                          height: 1.22,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.2,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        '已记录 ${formatCompactCount(stats.posts)} 篇文章 · 累计 ${formatCompactCount(stats.visits)} 次访问',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: colors.onPrimaryContainer.withValues(
-                            alpha: 0.78,
-                          ),
-                          fontSize: 11.5,
-                          height: 1.3,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
+                const SizedBox(height: 3),
+                Text(
+                  session.hostLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: colors.onSurfaceVariant,
+                    fontSize: 12,
+                    height: 1.3,
+                    fontWeight: FontWeight.w500,
                   ),
-                ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      tooltip: savedSitesCount > 1 ? '切换站点' : '站点管理',
-                      visualDensity: VisualDensity.compact,
-                      constraints: const BoxConstraints(
-                        minWidth: 30,
-                        minHeight: 32,
-                      ),
-                      padding: EdgeInsets.zero,
-                      onPressed: onSwitchSiteTap,
-                      icon: Icon(
-                        Icons.domain_rounded,
-                        size: 20,
-                        color: colors.onPrimaryContainer,
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: '切换主题',
-                      visualDensity: VisualDensity.compact,
-                      constraints: const BoxConstraints(
-                        minWidth: 32,
-                        minHeight: 32,
-                      ),
-                      padding: EdgeInsets.zero,
-                      onPressed: onThemeTap,
-                      icon: Icon(
-                        themeMode == ThemeMode.dark
-                            ? Icons.dark_mode_rounded
-                            : themeMode == ThemeMode.light
-                            ? Icons.light_mode_rounded
-                            : Icons.brightness_auto_rounded,
-                        size: 20,
-                        color: colors.onPrimaryContainer,
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: '退出登录',
-                      visualDensity: VisualDensity.compact,
-                      constraints: const BoxConstraints(
-                        minWidth: 32,
-                        minHeight: 32,
-                      ),
-                      padding: EdgeInsets.zero,
-                      onPressed: onLogoutTap,
-                      icon: Icon(
-                        Icons.logout_rounded,
-                        size: 20,
-                        color: colors.onPrimaryContainer,
-                      ),
-                    ),
-                  ],
                 ),
               ],
+            ),
+          ),
+          const SizedBox(width: 4),
+          IconButton(
+            tooltip: savedSitesCount > 1 ? '切换站点' : '站点管理',
+            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 34),
+            padding: EdgeInsets.zero,
+            onPressed: onSwitchSiteTap,
+            icon: Icon(
+              Icons.domain_rounded,
+              size: 20,
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+          IconButton(
+            tooltip: '退出登录',
+            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 34),
+            padding: EdgeInsets.zero,
+            onPressed: onLogoutTap,
+            icon: Icon(
+              Icons.logout_rounded,
+              size: 20,
+              color: colors.onSurfaceVariant,
             ),
           ),
         ],
@@ -704,7 +555,6 @@ class _PressScaleCard extends StatefulWidget {
   const _PressScaleCard({
     required this.child,
     this.onPressed,
-    this.variant = M3ECardVariant.filled,
     this.color,
     this.borderRadius,
     this.semanticLabel,
@@ -712,7 +562,6 @@ class _PressScaleCard extends StatefulWidget {
 
   final Widget child;
   final VoidCallback? onPressed;
-  final M3ECardVariant variant;
   final Color? color;
   final BorderRadius? borderRadius;
   final String? semanticLabel;
@@ -731,7 +580,7 @@ class _PressScaleCardState extends State<_PressScaleCard> {
       duration: const Duration(milliseconds: 150),
       curve: _pressed ? Curves.easeOutCubic : Curves.easeOutBack,
       child: M3ECard(
-        variant: widget.variant,
+        variant: M3ECardVariant.filled,
         color: widget.color,
         borderRadius: widget.borderRadius ?? BorderRadius.circular(24),
         padding: EdgeInsets.zero,
@@ -751,93 +600,9 @@ class _PressScaleCardState extends State<_PressScaleCard> {
   }
 }
 
-class _BentoVisitsCard extends StatelessWidget {
-  const _BentoVisitsCard({required this.visits});
-
-  final int? visits;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final foreground = colors.onPrimary;
-    return _PressScaleCard(
-      color: colors.primary,
-      borderRadius: BorderRadius.circular(26),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 11, 14, 11),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.visibility_outlined,
-                        size: 15,
-                        color: foreground.withValues(alpha: 0.86),
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        '总访问量',
-                        style: TextStyle(
-                          color: foreground.withValues(alpha: 0.86),
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      formatCompactCount(visits),
-                      style: TextStyle(
-                        color: foreground,
-                        fontSize: 40,
-                        height: 1.0,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -1,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    visits == null ? '访问数据暂未同步' : '每一次访问，都是有人在认真读你的文字。',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: foreground.withValues(alpha: 0.78),
-                      fontSize: 11,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 10),
-            _ShapeIconBadge(
-              kind: M3EShapeKind.sunny,
-              size: 46,
-              background: foreground.withValues(alpha: 0.16),
-              iconColor: foreground,
-              icon: Icons.auto_graph_rounded,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _BentoStatCard extends StatelessWidget {
-  const _BentoStatCard({
+class _ArchStatCard extends StatelessWidget {
+  const _ArchStatCard({
     required this.icon,
-    required this.shape,
     required this.label,
     required this.value,
     required this.hint,
@@ -849,7 +614,6 @@ class _BentoStatCard extends StatelessWidget {
   });
 
   final IconData icon;
-  final M3EShapeKind shape;
   final String label;
   final String value;
   final String hint;
@@ -861,21 +625,25 @@ class _BentoStatCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Expressive arch-inspired silhouette contrasting with neighboring scalloped shape
     return _PressScaleCard(
       onPressed: onTap,
       color: background,
-      borderRadius: BorderRadius.circular(22),
+      borderRadius: const BorderRadius.vertical(
+        top: Radius.circular(44),
+        bottom: Radius.circular(20),
+      ),
       semanticLabel: '$label $value，$hint',
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(10, 10, 10, 9),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
                 _ShapeIconBadge(
-                  kind: shape,
-                  size: 30,
+                  kind: M3EShapeKind.cookie4Sided,
+                  size: 36,
                   background: iconBackground,
                   iconColor: iconForeground,
                   icon: icon,
@@ -884,8 +652,8 @@ class _BentoStatCard extends StatelessWidget {
                 if (onTap != null)
                   Icon(
                     Icons.arrow_outward_rounded,
-                    size: 15,
-                    color: foreground.withValues(alpha: 0.68),
+                    size: 18,
+                    color: foreground.withValues(alpha: 0.72),
                   ),
               ],
             ),
@@ -897,39 +665,194 @@ class _BentoStatCard extends StatelessWidget {
                 value,
                 style: TextStyle(
                   color: foreground,
-                  fontSize: 36,
+                  fontSize: 44,
                   height: 1.0,
                   fontWeight: FontWeight.w800,
-                  letterSpacing: -0.8,
+                  letterSpacing: -1.2,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
             ),
-            const SizedBox(height: 3),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    label,
+            const SizedBox(height: 4),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: foreground,
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            Text(
+              hint,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: foreground.withValues(alpha: 0.72),
+                fontSize: 11,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CookieVisitsCard extends StatefulWidget {
+  const _CookieVisitsCard({required this.visits});
+
+  final int? visits;
+
+  @override
+  State<_CookieVisitsCard> createState() => _CookieVisitsCardState();
+}
+
+class _CookieVisitsCardState extends State<_CookieVisitsCard> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final foreground = colors.onTertiaryContainer;
+    // Actual M3E cookie12Sided scalloped container shape (distinct from adjacent arch card)
+    return AnimatedScale(
+      scale: _pressed ? 0.96 : 1,
+      duration: const Duration(milliseconds: 160),
+      curve: _pressed ? Curves.easeOutCubic : Curves.easeOutBack,
+      child: Center(
+        child: AspectRatio(
+          aspectRatio: 1,
+          child: ClipPath(
+            clipper: const M3EShapeClipper(M3EShapeKind.cookie12Sided),
+            child: Material(
+              color: colors.tertiaryContainer,
+              child: InkWell(
+                onTapDown: (_) => setState(() => _pressed = true),
+                onTapUp: (_) => setState(() => _pressed = false),
+                onTapCancel: () => setState(() => _pressed = false),
+                onTap: () {},
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.visibility_outlined,
+                        size: 18,
+                        color: foreground.withValues(alpha: 0.8),
+                      ),
+                      const SizedBox(height: 4),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          formatCompactCount(widget.visits),
+                          style: TextStyle(
+                            color: foreground,
+                            fontSize: 34,
+                            height: 1.0,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.9,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '总访问量',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: foreground.withValues(alpha: 0.84),
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CommentsPillCard extends StatelessWidget {
+  const _CommentsPillCard({required this.comments, required this.onTap});
+
+  final int? comments;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final foreground = colors.onSurface;
+    // Calm Stadium Pill card balancing the expressive Arch + Cookie row above
+    return _PressScaleCard(
+      onPressed: onTap,
+      color: colors.surfaceContainerHigh,
+      borderRadius: BorderRadius.circular(999),
+      semanticLabel: '评论 ${formatCompactCount(comments)}',
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(
+          children: [
+            _ShapeIconBadge(
+              kind: M3EShapeKind.clover4Leaf,
+              size: 40,
+              background: colors.secondaryContainer,
+              iconColor: colors.onSecondaryContainer,
+              icon: Icons.chat_bubble_outline_rounded,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '评论',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: foreground,
-                      fontSize: 13,
+                      fontSize: 14,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                ),
-                Text(
-                  hint,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: foreground.withValues(alpha: 0.7),
-                    fontSize: 9.5,
+                  Text(
+                    comments == null ? '等待同步' : '查看并回应每一条留言',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: colors.onSurfaceVariant,
+                      fontSize: 11.5,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              formatCompactCount(comments),
+              style: TextStyle(
+                color: foreground,
+                fontSize: 28,
+                height: 1.0,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.6,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+            const SizedBox(width: 4),
+            Icon(
+              Icons.arrow_outward_rounded,
+              size: 16,
+              color: colors.onSurfaceVariant,
             ),
           ],
         ),
@@ -965,95 +888,93 @@ class _PendingReviewCard extends StatelessWidget {
       icon = Icons.mark_email_unread_outlined;
       hint = '有 ${formatCompactCount(pending)} 条留言，正等着你的回应';
     } else if (isClear) {
-      background = colors.primaryContainer;
-      foreground = colors.onPrimaryContainer;
-      iconBackground = colors.primary;
-      iconForeground = colors.onPrimary;
+      background = colors.surfaceContainerLow;
+      foreground = colors.onSurface;
+      iconBackground = colors.primaryContainer;
+      iconForeground = colors.onPrimaryContainer;
       shape = M3EShapeKind.heart;
       icon = Icons.mark_email_read_outlined;
       hint = '评论区很清爽，暂时没有等待审核的留言';
     } else {
-      background = colors.secondaryContainer;
-      foreground = colors.onSecondaryContainer;
-      iconBackground = colors.secondary;
-      iconForeground = colors.onSecondary;
+      background = colors.surfaceContainerLow;
+      foreground = colors.onSurface;
+      iconBackground = colors.secondaryContainer;
+      iconForeground = colors.onSecondaryContainer;
       shape = M3EShapeKind.softBurst;
       icon = Icons.mark_email_unread_outlined;
       hint = '暂时读不到审核数据，稍后再来看看';
     }
-    return SizedBox(
-      height: 76,
-      child: _PressScaleCard(
-        onPressed: onTap,
-        color: background,
-        borderRadius: BorderRadius.circular(24),
-        semanticLabel: '待审核评论 ${formatCompactCount(pending)}，$hint',
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Row(
-            children: [
-              _ShapeIconBadge(
-                kind: shape,
-                size: 40,
-                background: iconBackground,
-                iconColor: iconForeground,
-                icon: icon,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      '待审核评论',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: foreground,
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
-                      ),
+    return _PressScaleCard(
+      onPressed: onTap,
+      color: background,
+      borderRadius: BorderRadius.circular(999),
+      semanticLabel: '待审核评论 ${formatCompactCount(pending)}，$hint',
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        child: Row(
+          children: [
+            _ShapeIconBadge(
+              kind: shape,
+              size: 40,
+              background: iconBackground,
+              iconColor: iconForeground,
+              icon: icon,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    '待审核评论',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: foreground,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
                     ),
-                    const SizedBox(height: 3),
-                    Text(
-                      hint,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: foreground.withValues(alpha: 0.76),
-                        fontSize: 11,
-                        height: 1.3,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  formatCompactCount(pending),
-                  style: TextStyle(
-                    color: foreground,
-                    fontSize: 36,
-                    height: 1.0,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.6,
-                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
+                  const SizedBox(height: 2),
+                  Text(
+                    hint,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: foreground.withValues(alpha: 0.72),
+                      fontSize: 11,
+                      height: 1.3,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                formatCompactCount(pending),
+                style: TextStyle(
+                  color: foreground,
+                  fontSize: 28,
+                  height: 1.0,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.6,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
-            ],
-          ),
+            ),
+            const SizedBox(width: 4),
+          ],
         ),
       ),
     );
   }
 }
 
-class _PrimaryCreateCard extends StatelessWidget {
-  const _PrimaryCreateCard({required this.onTap});
+class _PrimaryCreateHero extends StatelessWidget {
+  const _PrimaryCreateHero({required this.onTap});
 
   final VoidCallback onTap;
 
@@ -1061,23 +982,25 @@ class _PrimaryCreateCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final foreground = colors.onPrimary;
+    // Per Google M3E research ("4x faster to spot"): make the #1 action unmistakably
+    // larger, rounder (full pill), and the sole solid primary surface on the screen.
     return _PressScaleCard(
       onPressed: onTap,
       color: colors.primary,
-      borderRadius: BorderRadius.circular(24),
+      borderRadius: BorderRadius.circular(999),
       semanticLabel: '写新文章，把此刻的想法写成下一篇文章',
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 11, 12, 11),
+        padding: const EdgeInsets.fromLTRB(16, 15, 16, 15),
         child: Row(
           children: [
             _ShapeIconBadge(
               kind: M3EShapeKind.softBurst,
-              size: 40,
-              background: foreground.withValues(alpha: 0.17),
+              size: 46,
+              background: foreground.withValues(alpha: 0.18),
               iconColor: foreground,
               icon: Icons.edit_note_rounded,
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 14),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1089,8 +1012,10 @@ class _PrimaryCreateCard extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: foreground,
-                      fontSize: 16,
+                      fontSize: 19,
+                      height: 1.15,
                       fontWeight: FontWeight.w800,
+                      letterSpacing: -0.2,
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -1099,15 +1024,27 @@ class _PrimaryCreateCard extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: foreground.withValues(alpha: 0.82),
-                      fontSize: 11.5,
+                      color: foreground.withValues(alpha: 0.84),
+                      fontSize: 12,
                     ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(width: 8),
-            Icon(Icons.arrow_forward_rounded, color: foreground, size: 22),
+            const SizedBox(width: 10),
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: foreground.withValues(alpha: 0.16),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.arrow_forward_rounded,
+                color: foreground,
+                size: 20,
+              ),
+            ),
           ],
         ),
       ),
@@ -1115,130 +1052,139 @@ class _PrimaryCreateCard extends StatelessWidget {
   }
 }
 
-class _QuickAction extends StatelessWidget {
-  const _QuickAction({
-    required this.icon,
-    required this.label,
-    required this.onTap,
+class _UnifiedShortcutsList extends StatelessWidget {
+  const _UnifiedShortcutsList({
+    required this.momentsAvailable,
+    required this.linksAvailable,
+    required this.onOpenMoments,
+    required this.onOpenLinks,
+    required this.onOpenSinglePages,
+    required this.onOpenTaxonomy,
+    required this.onOpenSite,
   });
 
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
+  final bool momentsAvailable;
+  final bool linksAvailable;
+  final VoidCallback onOpenMoments;
+  final VoidCallback onOpenLinks;
+  final VoidCallback onOpenSinglePages;
+  final VoidCallback onOpenTaxonomy;
+  final VoidCallback onOpenSite;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return _PressScaleCard(
-      onPressed: onTap,
-      variant: M3ECardVariant.outlined,
-      borderRadius: BorderRadius.circular(18),
-      semanticLabel: label,
-      child: SizedBox(
-        height: 72,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 10),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+    final entries = <({
+      IconData icon,
+      M3EShapeKind shape,
+      String title,
+      String subtitle,
+      Color bg,
+      Color fg,
+      VoidCallback onTap,
+    })>[
+      if (momentsAvailable)
+        (
+          icon: Icons.bubble_chart_outlined,
+          shape: M3EShapeKind.cookie9Sided,
+          title: '瞬间',
+          subtitle: '记录此刻片段',
+          bg: colors.tertiaryContainer,
+          fg: colors.onTertiaryContainer,
+          onTap: onOpenMoments,
+        ),
+      if (linksAvailable)
+        (
+          icon: Icons.link_rounded,
+          shape: M3EShapeKind.clover4Leaf,
+          title: '友情链接',
+          subtitle: '管理互链站点',
+          bg: colors.secondaryContainer,
+          fg: colors.onSecondaryContainer,
+          onTap: onOpenLinks,
+        ),
+      (
+        icon: Icons.pages_outlined,
+        shape: M3EShapeKind.square,
+        title: '单页面',
+        subtitle: '关于、归档等独立页面',
+        bg: colors.surfaceContainerHighest,
+        fg: colors.onSurfaceVariant,
+        onTap: onOpenSinglePages,
+      ),
+      (
+        icon: Icons.sell_outlined,
+        shape: M3EShapeKind.cookie4Sided,
+        title: '分类与标签',
+        subtitle: '整理文章结构与标签',
+        bg: colors.surfaceContainerHighest,
+        fg: colors.onSurfaceVariant,
+        onTap: onOpenTaxonomy,
+      ),
+      (
+        icon: Icons.open_in_new_rounded,
+        shape: M3EShapeKind.circle,
+        title: '访问站点',
+        subtitle: '在内建浏览器打开前台',
+        bg: colors.surfaceContainerHighest,
+        fg: colors.onSurfaceVariant,
+        onTap: onOpenSite,
+      ),
+    ];
+
+    return SegmentedList(
+      itemCount: entries.length,
+      onTap: (i) => entries[i].onTap(),
+      itemBuilder: (context, index) {
+        final item = entries[index];
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(
             children: [
-              Icon(icon, size: 21, color: colors.primary),
-              const SizedBox(height: 5),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w600,
-                  color: colors.onSurfaceVariant,
+              _ShapeIconBadge(
+                kind: item.shape,
+                size: 36,
+                background: item.bg,
+                iconColor: item.fg,
+                icon: item.icon,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      item.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: colors.onSurface,
+                      ),
+                    ),
+                    Text(
+                      item.subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
                 ),
+              ),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 20,
+                color: colors.onSurfaceVariant,
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _PluginShortcutCard extends StatelessWidget {
-  const _PluginShortcutCard({
-    required this.icon,
-    required this.shape,
-    required this.label,
-    required this.subtitle,
-    required this.background,
-    required this.foreground,
-    required this.iconBackground,
-    required this.iconForeground,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final M3EShapeKind shape;
-  final String label;
-  final String subtitle;
-  final Color background;
-  final Color foreground;
-  final Color iconBackground;
-  final Color iconForeground;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return _PressScaleCard(
-      onPressed: onTap,
-      color: background,
-      borderRadius: BorderRadius.circular(22),
-      semanticLabel: label,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(9, 10, 7, 10),
-        child: Row(
-          children: [
-            _ShapeIconBadge(
-              kind: shape,
-              size: 34,
-              background: iconBackground,
-              iconColor: iconForeground,
-              icon: icon,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: foreground,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: foreground.withValues(alpha: 0.74),
-                      fontSize: 10,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Icon(
-              Icons.arrow_outward_rounded,
-              size: 15,
-              color: foreground.withValues(alpha: 0.7),
-            ),
-          ],
-        ),
-      ),
+        );
+      },
     );
   }
 }

@@ -32,6 +32,7 @@ class AppController extends ChangeNotifier {
   HaloSession? session;
   HaloApi? api;
   ThemeMode themeMode = ThemeMode.system;
+  AppColorPreferences colorPreferences = const AppColorPreferences();
   EditorPreferences editorPreferences = const EditorPreferences();
   String? authNotice;
   int siteRevision = 0;
@@ -56,6 +57,11 @@ class AppController extends ChangeNotifier {
       themeMode = await storage.loadThemeMode();
     } catch (_) {
       themeMode = ThemeMode.system;
+    }
+    try {
+      colorPreferences = await settingsStorage.loadColorPreferences();
+    } catch (_) {
+      colorPreferences = const AppColorPreferences();
     }
     try {
       editorPreferences = await settingsStorage.load();
@@ -242,6 +248,16 @@ class AppController extends ChangeNotifier {
     notifyListeners();
     try {
       await storage.saveThemeMode(mode);
+    } catch (_) {
+      // Keep the in-memory preference for this run.
+    }
+  }
+
+  Future<void> updateColorPreferences(AppColorPreferences next) async {
+    colorPreferences = next;
+    notifyListeners();
+    try {
+      await settingsStorage.saveColorPreferences(next);
     } catch (_) {
       // Keep the in-memory preference for this run.
     }

@@ -106,8 +106,12 @@ void main() {
     expect(dark.brightness, Brightness.dark);
     expect(buildMiniHaloThemeData().colorScheme.primary, light.primary);
     final mainSource = File('lib/main.dart').readAsStringSync();
-    expect(mainSource.contains('dynamicColoring: true'), isTrue);
-    expect(mainSource.contains('autoTheming: mode == ThemeMode.system'), isTrue);
+    expect(
+      mainSource.contains('dynamicColoring: colorPrefs.useDynamicColor'),
+      isTrue,
+    );
+    expect(mainSource.contains('autoTheming: false'), isTrue);
+    expect(mainSource.contains('initialTheme: Brightness.light'), isTrue);
   });
 
   testWidgets('仪表盘在 320 宽度渲染温暖问候、Bento 卡片与主色创建卡', (tester) async {
@@ -120,8 +124,8 @@ void main() {
     expect(tester.takeException(), isNull);
 
     expect(find.textContaining('好，站长'), findsOneWidget);
-    expect(find.textContaining('已记录 7 篇文章'), findsOneWidget);
-    expect(find.textContaining('累计 1234 次访问'), findsOneWidget);
+    expect(find.textContaining('已记录 7 篇文章'), findsNothing);
+    expect(find.textContaining('累计 1234 次访问'), findsNothing);
     expect(find.textContaining('已连接'), findsNothing);
     expect(find.text('站'), findsOneWidget);
     expect(find.byType(M3EShapeContainer), findsWidgets);
