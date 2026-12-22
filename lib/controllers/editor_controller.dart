@@ -5,12 +5,15 @@ import 'package:material_ui/material_ui.dart' show ChangeNotifier, VoidCallback;
 import '../models/editor_target.dart';
 import '../models/halo_local_draft.dart';
 import '../models/halo_post.dart';
+import '../models/halo_post_settings.dart';
 import '../models/halo_session.dart';
+import '../models/halo_taxonomy.dart';
 import '../services/auth_storage_service.dart';
 import '../services/halo_api.dart';
 import '../services/halo_api_service.dart';
 import '../services/local_draft_service.dart';
 import '../services/settings_storage_service.dart';
+import '../utils/json_parse.dart';
 import 'editor_bridge_controller.dart';
 
 class EditorController extends ChangeNotifier {
@@ -353,6 +356,87 @@ class EditorController extends ChangeNotifier {
   }
 
   Future<Map<String, dynamic>?> openPostSettings() => bridge.openPostSettings();
+
+  Future<HaloPostSettings> loadPostSettings() {
+    return api.fetchPostSettings(post.name);
+  }
+
+  /// Saves native article settings through a fresh GET + PUT, then reloads the
+  /// Halo WebView editor so its in-memory post state (cover, tags, categories,
+  /// visibility, etc.) picks up the saved values instead of overwriting them
+  /// with stale data on a later WebView save. Unsaved editor content is
+  /// restored after the reload.
+  Future<HaloPostSettings> savePostSettings(HaloPostSettings settings) async {
+    EditorSnapshot? unsavedSnapshot;
+    var hadUnsavedContent = false;
+    try {
+      final liveDirty = await bridge.currentIsDirty();
+      hadUnsavedContent = liveDirty ?? bridge.activeState.isDirty;
+      if (hadUnsavedContent) {
+        unsavedSnapshot = await bridge.captureSnapshot();
+        await flushLocalBackup();
+      }
+    } catch (_) {
+      hadUnsavedContent = false;
+    }
+    final saved = await api.updatePostSettings(post.name, settings);
+    if (_disposed) return saved;
+    final title = saved.title.trim().isNotEmpty
+        ? saved.title.trim()
+        : post.title;
+    post = post.copyWith(
+      title: title,
+      cover: saved.cover,
+      pinned: saved.pinned,
+      excerpt: saved.excerptAutoGenerate
+          ? post.excerpt
+          : stripHtml(saved.excerptRaw),
+      categories: saved.categoryNames
+          .map((name) => HaloCategory(name: name, displayName: name))
+          .toList(growable: false),
+      tags: saved.tagNames
+          .map((name) => HaloTag(name: name, displayName: name))
+          .toList(growable: false),
+    );
+    _didMutate = true;
+    _notify();
+    try {
+      final fresh = await api.fetchPostByName(post.name);
+      if (fresh != null && !_disposed) {
+        post = fresh;
+        _snapshotName = fresh.headSnapshot ?? _snapshotName;
+        _notify();
+      }
+    } catch (_) {
+      // Keep local fields when refreshing the summary is temporarily unavailable.
+    }
+    if (_disposed) return saved;
+    final reloaded = await bridge.reloadAndWait();
+    if (_disposed) return saved;
+    if (!reloaded) {
+      try {
+        await bridge.setTitle(title);
+      } catch (_) {
+        // The native setting is already saved; sync is best-effort.
+      }
+      return saved;
+    }
+    if (hadUnsavedContent && unsavedSnapshot != null) {
+      final restored = await bridge.setContent(unsavedSnapshot.html);
+      if (_disposed) return saved;
+      if (restored?['ok'] != true) {
+        lastError = '文章设置已保存，但未能恢复编辑器中的未保存正文，可从本地备份恢复。';
+        _notify();
+      } else {
+        _lastDirty = true;
+        _lastContentRevision = -1;
+        _scheduleLocalBackup();
+        _scheduleAutoSave();
+        _notify();
+      }
+    }
+    return saved;
+  }
 
   void _notify() {
     if (!_disposed) notifyListeners();

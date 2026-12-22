@@ -6,7 +6,10 @@ import 'package:in_app_webview_flutter/flutter_inappwebview.dart';
 
 import '../models/halo_attachment.dart';
 import '../models/halo_comment.dart';
+import '../models/halo_link.dart';
+import '../models/halo_moment.dart';
 import '../models/halo_post.dart';
+import '../models/halo_post_settings.dart';
 import '../models/halo_session.dart';
 import '../models/halo_stats.dart';
 import '../models/halo_taxonomy.dart';
@@ -1398,6 +1401,555 @@ class HaloApiService implements HaloApi {
       );
       return _parseAttachmentOrNull(response.data);
     }, 'URL 转存失败');
+  }
+
+  @override
+  Future<HaloPostSettings> fetchPostSettings(String name) {
+    return _guard(() async {
+      final data = await _getMap(
+        '/apis/content.halo.run/v1alpha1/posts/$name',
+        fallback: '读取文章设置失败',
+      );
+      return HaloPostSettings.fromSpec(jsonMap(data['spec']));
+    }, '读取文章设置失败');
+  }
+
+  @override
+  Future<HaloPostSettings> updatePostSettings(
+    String name,
+    HaloPostSettings settings,
+  ) {
+    return _guard(() async {
+      final title = settings.title.trim();
+      final slug = settings.slug.trim();
+      if (title.isEmpty) throw const HaloApiException('文章标题不能为空');
+      if (slug.isEmpty) throw const HaloApiException('文章别名不能为空');
+      const visibleValues = {'PUBLIC', 'INTERNAL', 'PRIVATE'};
+      if (!visibleValues.contains(settings.visible.toUpperCase())) {
+        throw const HaloApiException('文章可见性设置无效');
+      }
+      final path = '/apis/content.halo.run/v1alpha1/posts/$name';
+      final data = await _getMap(path, fallback: '读取文章失败');
+      final updated = settings.applyToResource(data);
+      final response = await _dio.put<dynamic>(path, data: updated);
+      final body = response.data;
+      final saved = body is Map ? jsonMap(body) : updated;
+      return HaloPostSettings.fromSpec(jsonMap(saved['spec']));
+    }, '保存文章设置失败');
+  }
+
+  static const _momentConsoleBase =
+      '/apis/console.api.moment.halo.run/v1alpha1/moments';
+  static const _momentCrdBase = '/apis/moment.halo.run/v1alpha1/moments';
+  static const _linkCoreBase = '/apis/core.halo.run/v1alpha1/links';
+  static const _linkAltBase = '/apis/api.link.halo.run/v1alpha1/links';
+  static const _linkGroupCoreBase = '/apis/core.halo.run/v1alpha1/linkgroups';
+  static const _linkGroupAltBase =
+      '/apis/api.link.halo.run/v1alpha1/linkgroups';
+  static const _linkApplicationConsoleBase =
+      '/apis/console.api.link.halo.run/v1alpha1/linkapplications';
+
+  Future<bool> _probePath(String path) async {
+    try {
+      await _dio.get<dynamic>(
+        path,
+        queryParameters: const {'page': 1, 'size': 1},
+      );
+      return true;
+    } on DioException catch (error) {
+      final status = error.response?.statusCode;
+      if (status == 404 || status == 405) return false;
+      if (status == 403) return true;
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> _getMapWithFallback(
+    List<String> paths, {
+    String fallback = '请求失败',
+  }) async {
+    DioException? lastError;
+    for (final path in paths) {
+      try {
+        final response = await _dio.get<dynamic>(path);
+        final data = response.data;
+        if (data is Map) return jsonMap(data);
+        throw HaloApiException('$fallback：服务器返回了无法识别的数据');
+      } on DioException catch (error) {
+        lastError = error;
+        final status = error.response?.statusCode;
+        if (status == 404 || status == 405) continue;
+        rethrow;
+      }
+    }
+    if (lastError != null) throw lastError;
+    throw HaloApiException(fallback);
+  }
+
+  Future<Map<String, dynamic>> _postWithFallback(
+    List<String> paths,
+    Map<String, dynamic> data,
+  ) async {
+    DioException? lastError;
+    for (final path in paths) {
+      try {
+        final response = await _dio.post<dynamic>(path, data: data);
+        final body = response.data;
+        return body is Map ? jsonMap(body) : const <String, dynamic>{};
+      } on DioException catch (error) {
+        lastError = error;
+        final status = error.response?.statusCode;
+        if (status == 404 || status == 405) continue;
+        rethrow;
+      }
+    }
+    if (lastError != null) throw lastError;
+    throw const HaloApiException('请求失败');
+  }
+
+  Future<Map<String, dynamic>> _putWithFallback(
+    List<String> paths,
+    Map<String, dynamic> data,
+  ) async {
+    DioException? lastError;
+    for (final path in paths) {
+      try {
+        final response = await _dio.put<dynamic>(path, data: data);
+        final body = response.data;
+        return body is Map ? jsonMap(body) : data;
+      } on DioException catch (error) {
+        lastError = error;
+        final status = error.response?.statusCode;
+        if (status == 404 || status == 405) continue;
+        rethrow;
+      }
+    }
+    if (lastError != null) throw lastError;
+    throw const HaloApiException('请求失败');
+  }
+
+  Future<void> _deleteWithFallback(List<String> paths) async {
+    DioException? lastError;
+    for (final path in paths) {
+      try {
+        await _dio.delete<dynamic>(path);
+        return;
+      } on DioException catch (error) {
+        lastError = error;
+        final status = error.response?.statusCode;
+        if (status == 404 || status == 405) continue;
+        rethrow;
+      }
+    }
+    if (lastError != null) throw lastError;
+  }
+
+  Future<List<Map<String, dynamic>>> _fetchAllPagesWithFallback(
+    List<String> bases, {
+    String fallback = '获取列表失败',
+  }) async {
+    const size = 100;
+    DioException? lastError;
+    for (final base in bases) {
+      try {
+        final items = <Map<String, dynamic>>[];
+        for (var page = 1; page <= 100; page++) {
+          final data = await _getMap(
+            base,
+            query: {'page': page, 'size': size},
+            fallback: fallback,
+          );
+          final pageItems = jsonMapList(data['items']);
+          items.addAll(pageItems);
+          final total = jsonInt(data['total']);
+          final explicitNext = data['hasNext'];
+          final hasNext = explicitNext is bool
+              ? explicitNext
+              : total != null
+              ? page * size < total
+              : pageItems.length >= size;
+          if (!hasNext || pageItems.isEmpty) break;
+        }
+        return items;
+      } on DioException catch (error) {
+        lastError = error;
+        final status = error.response?.statusCode;
+        if (status == 404 || status == 405) continue;
+        rethrow;
+      }
+    }
+    if (lastError != null) throw lastError;
+    throw HaloApiException(fallback);
+  }
+
+  @override
+  Future<bool> probeMomentsPlugin() {
+    return _guard(
+      () => _probePath(_momentConsoleBase),
+      '探测瞬间插件失败',
+    );
+  }
+
+  @override
+  Future<HaloMomentPage> fetchMoments(MomentQuery query) {
+    return _guard(() async {
+      final data = await _getMap(
+        _momentConsoleBase,
+        query: query.toQueryParameters(),
+        fallback: '获取瞬间列表失败',
+      );
+      return HaloMomentPage.fromJson(
+        data,
+        requestedPage: query.page,
+        requestedSize: query.size,
+      );
+    }, '获取瞬间列表失败');
+  }
+
+  @override
+  Future<HaloMoment?> fetchMomentByName(String name) {
+    return _guard(() async {
+      try {
+        final data = await _getMapWithFallback(
+          [
+            '$_momentCrdBase/$name',
+            '$_momentConsoleBase/$name',
+          ],
+          fallback: '读取瞬间详情失败',
+        );
+        final parsed = HaloMoment.fromJson(data);
+        return parsed.name.isEmpty ? null : parsed;
+      } on DioException catch (error) {
+        final status = error.response?.statusCode;
+        if (status == 404 || status == 405) return null;
+        rethrow;
+      }
+    }, '读取瞬间详情失败');
+  }
+
+  @override
+  Future<HaloMoment> createMoment(HaloMomentDraft draft) {
+    return _guard(() async {
+      final text = draft.rawText.trim();
+      if (text.isEmpty && draft.media.isEmpty) {
+        throw const HaloApiException('请输入瞬间内容或添加图片');
+      }
+      final body = await _postWithFallback(
+        [_momentConsoleBase, _momentCrdBase],
+        draft.toCreatePayload(),
+      );
+      final parsed = HaloMoment.fromJson(body);
+      if (parsed.name.isEmpty) {
+        throw const HaloApiException('瞬间已发布，但服务器返回了无法识别的数据');
+      }
+      return parsed;
+    }, '发布瞬间失败');
+  }
+
+  @override
+  Future<HaloMoment> updateMoment(String name, HaloMomentDraft draft) {
+    return _guard(() async {
+      final text = draft.rawText.trim();
+      if (text.isEmpty && draft.media.isEmpty) {
+        throw const HaloApiException('请输入瞬间内容或添加图片');
+      }
+      final resource = await _getMapWithFallback(
+        ['$_momentCrdBase/$name', '$_momentConsoleBase/$name'],
+        fallback: '读取瞬间详情失败',
+      );
+      final spec = Map<String, dynamic>.from(jsonMap(resource['spec']))
+        ..addAll(draft.toSpec());
+      final updated = Map<String, dynamic>.from(resource)..['spec'] = spec;
+      final body = await _putWithFallback(
+        ['$_momentConsoleBase/$name', '$_momentCrdBase/$name'],
+        updated,
+      );
+      return HaloMoment.fromJson(body.isEmpty ? updated : body);
+    }, '更新瞬间失败');
+  }
+
+  @override
+  Future<void> deleteMoment(String name) {
+    return _guard(
+      () => _deleteWithFallback([
+        '$_momentCrdBase/$name',
+        '$_momentConsoleBase/$name',
+      ]),
+      '删除瞬间失败',
+    );
+  }
+
+  @override
+  Future<bool> probeLinksPlugin() {
+    return _guard(() async {
+      if (await _probePath(_linkCoreBase)) return true;
+      try {
+        return await _probePath(_linkAltBase);
+      } on DioException {
+        return false;
+      }
+    }, '探测友链插件失败');
+  }
+
+  @override
+  Future<HaloLinkPage> fetchLinks(LinkQuery query) {
+    return _guard(() async {
+      final items = await _fetchAllPagesWithFallback(
+        [_linkCoreBase, _linkAltBase],
+        fallback: '获取友链列表失败',
+      );
+      final keyword = query.keyword.trim().toLowerCase();
+      final group = query.groupName?.trim() ?? '';
+      final filtered = items
+          .map(HaloLink.fromJson)
+          .where((link) => link.name.isNotEmpty)
+          .where((link) {
+            if (group.isNotEmpty && (link.groupName ?? '') != group) {
+              return false;
+            }
+            if (keyword.isEmpty) return true;
+            return link.displayName.toLowerCase().contains(keyword) ||
+                link.url.toLowerCase().contains(keyword) ||
+                link.description.toLowerCase().contains(keyword) ||
+                link.hostLabel.toLowerCase().contains(keyword);
+          })
+          .toList()
+        ..sort((a, b) {
+          final priority = a.priority.compareTo(b.priority);
+          if (priority != 0) return priority;
+          return a.displayName.toLowerCase().compareTo(
+            b.displayName.toLowerCase(),
+          );
+        });
+      final start = (query.page - 1) * query.size;
+      if (start >= filtered.length) {
+        return HaloLinkPage(
+          items: const [],
+          total: filtered.length,
+          page: query.page,
+          size: query.size,
+          hasNext: false,
+        );
+      }
+      final end = math.min(start + query.size, filtered.length);
+      return HaloLinkPage(
+        items: filtered.sublist(start, end),
+        total: filtered.length,
+        page: query.page,
+        size: query.size,
+        hasNext: end < filtered.length,
+      );
+    }, '获取友链列表失败');
+  }
+
+  @override
+  Future<HaloLink?> fetchLinkByName(String name) {
+    return _guard(() async {
+      try {
+        final data = await _getMapWithFallback(
+          ['$_linkCoreBase/$name', '$_linkAltBase/$name'],
+          fallback: '读取友链详情失败',
+        );
+        final parsed = HaloLink.fromJson(data);
+        return parsed.name.isEmpty ? null : parsed;
+      } on DioException catch (error) {
+        final status = error.response?.statusCode;
+        if (status == 404 || status == 405) return null;
+        rethrow;
+      }
+    }, '读取友链详情失败');
+  }
+
+  Map<String, dynamic> _mergeLinkSpec(
+    Map<String, dynamic> resource,
+    HaloLinkDraft draft,
+  ) {
+    final spec = Map<String, dynamic>.from(jsonMap(resource['spec']));
+    spec.addAll(draft.toSpec());
+    final group = draft.groupName?.trim() ?? '';
+    if (group.isEmpty) {
+      spec.remove('groupName');
+    } else {
+      spec['groupName'] = group;
+    }
+    return Map<String, dynamic>.from(resource)..['spec'] = spec;
+  }
+
+  @override
+  Future<HaloLink> createLink(HaloLinkDraft draft) {
+    return _guard(() async {
+      if (draft.displayName.trim().isEmpty) {
+        throw const HaloApiException('站点名称不能为空');
+      }
+      final urlError = HaloLinkDraft.validateUrl(draft.url);
+      if (urlError != null) throw HaloApiException(urlError);
+      final body = await _postWithFallback(
+        [_linkCoreBase, _linkAltBase],
+        draft.toCreatePayload(),
+      );
+      final parsed = HaloLink.fromJson(body);
+      if (parsed.name.isEmpty) {
+        throw const HaloApiException('友链已创建，但服务器返回了无法识别的数据');
+      }
+      return parsed;
+    }, '新建友链失败');
+  }
+
+  @override
+  Future<HaloLink> updateLink(String name, HaloLinkDraft draft) {
+    return _guard(() async {
+      if (draft.displayName.trim().isEmpty) {
+        throw const HaloApiException('站点名称不能为空');
+      }
+      final urlError = HaloLinkDraft.validateUrl(draft.url);
+      if (urlError != null) throw HaloApiException(urlError);
+      final resource = await _getMapWithFallback(
+        ['$_linkCoreBase/$name', '$_linkAltBase/$name'],
+        fallback: '读取友链详情失败',
+      );
+      final updated = _mergeLinkSpec(resource, draft);
+      final body = await _putWithFallback(
+        ['$_linkCoreBase/$name', '$_linkAltBase/$name'],
+        updated,
+      );
+      return HaloLink.fromJson(body.isEmpty ? updated : body);
+    }, '更新友链失败');
+  }
+
+  @override
+  Future<void> deleteLink(String name) {
+    return _guard(
+      () => _deleteWithFallback(['$_linkCoreBase/$name', '$_linkAltBase/$name']),
+      '删除友链失败',
+    );
+  }
+
+  @override
+  Future<List<HaloLinkGroup>> fetchLinkGroups() {
+    return _guard(() async {
+      final items = await _fetchAllPagesWithFallback(
+        [_linkGroupCoreBase, _linkGroupAltBase],
+        fallback: '获取友链分组失败',
+      );
+      final groups = items
+          .map(HaloLinkGroup.fromJson)
+          .where((group) => group.name.isNotEmpty)
+          .toList()
+        ..sort((a, b) {
+          final priority = a.priority.compareTo(b.priority);
+          if (priority != 0) return priority;
+          return a.displayName.toLowerCase().compareTo(
+            b.displayName.toLowerCase(),
+          );
+        });
+      return groups;
+    }, '获取友链分组失败');
+  }
+
+  @override
+  Future<HaloLinkGroup> createLinkGroup(
+    String displayName, {
+    int priority = 0,
+  }) {
+    return _guard(() async {
+      final name = displayName.trim();
+      if (name.isEmpty) throw const HaloApiException('分组名称不能为空');
+      final body = await _postWithFallback(
+        [_linkGroupCoreBase, _linkGroupAltBase],
+        {
+          'apiVersion': 'core.halo.run/v1alpha1',
+          'kind': 'LinkGroup',
+          'metadata': {'generateName': 'link-group-'},
+          'spec': {'displayName': name, 'priority': priority},
+        },
+      );
+      final parsed = HaloLinkGroup.fromJson(body);
+      if (parsed.name.isEmpty) {
+        throw const HaloApiException('分组已创建，但服务器返回了无法识别的数据');
+      }
+      return parsed;
+    }, '新建友链分组失败');
+  }
+
+  @override
+  Future<HaloLinkGroup> updateLinkGroup(
+    String name, {
+    required String displayName,
+    int? priority,
+  }) {
+    return _guard(() async {
+      final nextName = displayName.trim();
+      if (nextName.isEmpty) throw const HaloApiException('分组名称不能为空');
+      final resource = await _getMapWithFallback(
+        ['$_linkGroupCoreBase/$name', '$_linkGroupAltBase/$name'],
+        fallback: '读取友链分组失败',
+      );
+      final spec = Map<String, dynamic>.from(jsonMap(resource['spec']));
+      spec['displayName'] = nextName;
+      if (priority != null) spec['priority'] = priority;
+      final updated = Map<String, dynamic>.from(resource)..['spec'] = spec;
+      final body = await _putWithFallback(
+        ['$_linkGroupCoreBase/$name', '$_linkGroupAltBase/$name'],
+        updated,
+      );
+      return HaloLinkGroup.fromJson(body.isEmpty ? updated : body);
+    }, '更新友链分组失败');
+  }
+
+  @override
+  Future<void> deleteLinkGroup(String name) {
+    return _guard(
+      () => _deleteWithFallback([
+        '$_linkGroupCoreBase/$name',
+        '$_linkGroupAltBase/$name',
+      ]),
+      '删除友链分组失败',
+    );
+  }
+
+  @override
+  Future<HaloLinkApplicationPage> fetchLinkApplications({
+    String status = 'PENDING',
+    int page = 1,
+    int size = 20,
+  }) {
+    return _guard(() async {
+      final query = <String, dynamic>{
+        'page': page,
+        'size': size,
+        if (status.trim().isNotEmpty) 'status': status.trim().toUpperCase(),
+      };
+      final data = await _getMap(
+        _linkApplicationConsoleBase,
+        query: query,
+        fallback: '获取友链申请失败',
+      );
+      return HaloLinkApplicationPage.fromJson(
+        data,
+        requestedPage: page,
+        requestedSize: size,
+      );
+    }, '获取友链申请失败');
+  }
+
+  @override
+  Future<void> approveLinkApplication(String name) {
+    return _guard(() async {
+      await _dio.post<dynamic>(
+        '$_linkApplicationConsoleBase/$name/approve',
+        data: const <String, dynamic>{},
+      );
+    }, '通过友链申请失败');
+  }
+
+  @override
+  Future<void> rejectLinkApplication(String name) {
+    return _guard(() async {
+      await _dio.post<dynamic>(
+        '$_linkApplicationConsoleBase/$name/reject',
+        data: const <String, dynamic>{},
+      );
+    }, '拒绝友链申请失败');
   }
 
   static HaloApiException mapDioException(

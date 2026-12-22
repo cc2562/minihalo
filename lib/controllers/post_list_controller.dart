@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart' show ChangeNotifier;
 
+import '../models/batch_result.dart';
 import '../models/halo_post.dart';
 import '../models/halo_taxonomy.dart';
 import '../services/halo_api.dart';
@@ -27,6 +28,9 @@ class PostListController extends ChangeNotifier {
   bool loadingMore = false;
   bool refreshing = false;
   bool scanning = false;
+  bool batchRunning = false;
+  int batchDone = 0;
+  int batchTotal = 0;
   bool _initialized = false;
   bool taxonomyLoading = false;
   String? error;
@@ -305,6 +309,157 @@ class PostListController extends ChangeNotifier {
         _notify();
       }
     }
+  }
+
+  Future<BatchOperationResult> batchPublish(Iterable<HaloPostSummary> posts) {
+    return _runBatch(
+      posts.toList(growable: false),
+      (post) => api.publishPost(post.name, headSnapshot: post.headSnapshot),
+    );
+  }
+
+  Future<BatchOperationResult> batchUnpublish(
+    Iterable<HaloPostSummary> posts,
+  ) {
+    return _runBatch(
+      posts.toList(growable: false),
+      (post) => api.unpublishPost(post.name),
+    );
+  }
+
+  Future<BatchOperationResult> batchRecycle(Iterable<HaloPostSummary> posts) {
+    return _runBatch(
+      posts.toList(growable: false),
+      (post) => api.recyclePost(post.name),
+    );
+  }
+
+  Future<BatchOperationResult> batchRestore(Iterable<HaloPostSummary> posts) {
+    return _runBatch(
+      posts.toList(growable: false),
+      (post) => api.restorePost(post.name),
+    );
+  }
+
+  Future<BatchOperationResult> batchDeletePermanently(
+    Iterable<HaloPostSummary> posts,
+  ) {
+    return _runBatch(
+      posts.toList(growable: false),
+      (post) => api.deletePostPermanently(post.name),
+    );
+  }
+
+  /// Loads every item in the recycle bin and deletes it permanently with the
+  /// same progress reporting as other batch actions.
+  Future<BatchOperationResult> clearRecycleBin() async {
+    if (batchRunning || _disposed) return const BatchOperationResult();
+    batchRunning = true;
+    batchDone = 0;
+    batchTotal = 0;
+    _notify();
+    try {
+      final all = await _loadAllRecycleBinPosts();
+      if (_disposed) return const BatchOperationResult();
+      if (all.isEmpty) return const BatchOperationResult();
+      batchTotal = all.length;
+      _notify();
+      final result = await _executeBatch(
+        all,
+        (post) => api.deletePostPermanently(post.name),
+      );
+      if (_disposed) return result;
+      await _reload(keepItems: _posts.isNotEmpty);
+      return result;
+    } finally {
+      if (!_disposed) {
+        batchRunning = false;
+        batchDone = 0;
+        batchTotal = 0;
+        _notify();
+      }
+    }
+  }
+
+  Future<List<HaloPostSummary>> _loadAllRecycleBinPosts() async {
+    final all = <HaloPostSummary>[];
+    for (var pageNumber = 1; pageNumber <= 100; pageNumber++) {
+      final page = await api.fetchPosts(
+        PostQuery(status: PostStatusFilter.recycleBin, page: pageNumber, size: 50),
+      );
+      all.addAll(page.items);
+      if (!page.hasNext || page.items.isEmpty) return all;
+      if (batchTotal < all.length) {
+        batchTotal = all.length;
+        _notify();
+      }
+    }
+    throw const HaloApiException('回收站内容过多，无法一次全部加载，请稍后重试。');
+  }
+
+  Future<BatchOperationResult> _runBatch(
+    List<HaloPostSummary> items,
+    Future<void> Function(HaloPostSummary) action, {
+    int concurrency = 3,
+  }) async {
+    if (batchRunning || _disposed || items.isEmpty) {
+      return const BatchOperationResult();
+    }
+    batchRunning = true;
+    batchDone = 0;
+    batchTotal = items.length;
+    _notify();
+    try {
+      final result = await _executeBatch(
+        items,
+        action,
+        concurrency: concurrency,
+      );
+      if (_disposed) return result;
+      await _reload(keepItems: _posts.isNotEmpty);
+      return result;
+    } finally {
+      if (!_disposed) {
+        batchRunning = false;
+        batchDone = 0;
+        batchTotal = 0;
+        _notify();
+      }
+    }
+  }
+
+  Future<BatchOperationResult> _executeBatch(
+    List<HaloPostSummary> items,
+    Future<void> Function(HaloPostSummary) action, {
+    int concurrency = 3,
+  }) async {
+    var succeeded = 0;
+    var failed = 0;
+    String? lastError;
+    var index = 0;
+    Future<void> worker() async {
+      while (true) {
+        if (index >= items.length) return;
+        final item = items[index++];
+        try {
+          await action(item);
+          succeeded++;
+        } catch (e) {
+          failed++;
+          lastError ??= e.toString();
+        }
+        if (batchDone < batchTotal) batchDone++;
+        _notify();
+      }
+    }
+
+    final workerCount = math.min(concurrency, items.length);
+    await Future.wait(List.generate(workerCount, (_) => worker()));
+    return BatchOperationResult(
+      succeeded: succeeded,
+      failed: failed,
+      lastError: lastError,
+    );
   }
 
   Future<void> publish(HaloPostSummary post) {

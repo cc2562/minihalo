@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:in_app_webview_flutter/flutter_inappwebview.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
@@ -6,6 +8,12 @@ import '../../app/app_controller.dart';
 import '../../models/halo_session.dart';
 import '../../services/halo_api_service.dart';
 import '../../widgets/state_views.dart';
+
+Future<HaloSession?> openHaloWebLogin(BuildContext context, String siteUrl) {
+  return Navigator.of(context).push<HaloSession>(
+    MaterialPageRoute(builder: (_) => HaloWebLoginPage(siteUrl: siteUrl)),
+  );
+}
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key, required this.controller});
@@ -59,9 +67,7 @@ class _AuthScreenState extends State<AuthScreen> {
       _connecting = true;
     });
     try {
-      final session = await Navigator.of(context).push<HaloSession>(
-        MaterialPageRoute(builder: (_) => _WebViewLoginPage(siteUrl: siteUrl)),
-      );
+      final session = await openHaloWebLogin(context, siteUrl);
       if (session == null || !mounted) return;
       await widget.controller.completeLogin(session);
     } catch (e) {
@@ -250,25 +256,30 @@ class _NoticeBanner extends StatelessWidget {
   }
 }
 
-class _WebViewLoginPage extends StatefulWidget {
-  const _WebViewLoginPage({required this.siteUrl});
+class HaloWebLoginPage extends StatefulWidget {
+  const HaloWebLoginPage({super.key, required this.siteUrl});
 
   final String siteUrl;
 
   @override
-  State<_WebViewLoginPage> createState() => _WebViewLoginPageState();
+  State<HaloWebLoginPage> createState() => _HaloWebLoginPageState();
 }
 
-class _WebViewLoginPageState extends State<_WebViewLoginPage> {
+class _HaloWebLoginPageState extends State<HaloWebLoginPage> {
   InAppWebViewController? _webView;
   double _progress = 0;
   bool _verifying = false;
+  bool _verifyQueued = false;
   bool _completed = false;
   String? _loadError;
   String _hint = '请在下方完成 Halo 登录，成功后会自动返回应用。';
 
   Future<void> _verify({bool manual = false}) async {
-    if (_verifying || _completed) return;
+    if (_completed) return;
+    if (_verifying) {
+      _verifyQueued = true;
+      return;
+    }
     _verifying = true;
     if (mounted) setState(() {});
     try {
@@ -291,17 +302,20 @@ class _WebViewLoginPageState extends State<_WebViewLoginPage> {
     } finally {
       _verifying = false;
       if (mounted) setState(() {});
+      if (_verifyQueued && !_completed) {
+        _verifyQueued = false;
+        unawaited(_verify());
+      }
     }
   }
 
   Future<void> _handleUrl(Uri? uri) async {
     final url = uri?.toString() ?? '';
     if (url.isEmpty) return;
-    if (url.contains('/console') && !url.contains('/login')) {
-      await _verify();
-    } else if (url.contains('/uc') && !url.contains('/login')) {
-      await _verify();
-    }
+    // Login success can land on a console/404 fallback instead of a known
+    // redirect path. Session cookies are the source of truth, so verify on
+    // every navigation to complete login automatically without a manual tap.
+    await _verify();
   }
 
   @override

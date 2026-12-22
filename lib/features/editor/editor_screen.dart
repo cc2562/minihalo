@@ -25,6 +25,7 @@ import 'widgets/diagnostic_sheet.dart';
 import 'widgets/editor_toolbar.dart';
 import 'widgets/link_editor_sheet.dart';
 import 'widgets/media_insert_sheet.dart';
+import 'widgets/post_settings_sheet.dart';
 
 enum _LeaveChoice { saveAndLeave, discard, keepEditing }
 
@@ -339,6 +340,23 @@ class _EditorScreenState extends State<EditorScreen>
   }
 
   Future<void> _openPostSettings() async {
+    if (_target == EditorTargetType.post) {
+      final result = await showPostSettingsSheet(
+        context,
+        controller: _controller,
+      );
+      if (!mounted) return;
+      if (result == PostSettingsSheetResult.saved) {
+        showAppSnack(context, '文章设置已保存');
+      } else if (result == PostSettingsSheetResult.openHalo) {
+        await _openHaloPostSettings();
+      }
+      return;
+    }
+    await _openHaloPostSettings();
+  }
+
+  Future<void> _openHaloPostSettings() async {
     final result = await _controller.openPostSettings();
     if (!mounted) return;
     if (result?['ok'] != true) {

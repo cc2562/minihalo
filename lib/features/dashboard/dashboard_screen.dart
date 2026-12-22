@@ -30,6 +30,10 @@ class DashboardScreen extends StatelessWidget {
     required this.onOpenSinglePages,
     required this.onOpenTaxonomy,
     required this.onOpenSettings,
+    required this.onOpenMoments,
+    required this.onOpenLinks,
+    required this.savedSitesCount,
+    required this.onOpenSiteSwitcher,
   });
 
   final DashboardController controller;
@@ -46,6 +50,10 @@ class DashboardScreen extends StatelessWidget {
   final VoidCallback onOpenSinglePages;
   final VoidCallback onOpenTaxonomy;
   final VoidCallback onOpenSettings;
+  final VoidCallback onOpenMoments;
+  final VoidCallback onOpenLinks;
+  final int savedSitesCount;
+  final VoidCallback onOpenSiteSwitcher;
 
   Future<void> _refresh(BuildContext context) async {
     await controller.refresh();
@@ -172,6 +180,10 @@ class DashboardScreen extends StatelessWidget {
                 onOpenSinglePages: onOpenSinglePages,
                 onOpenTaxonomy: onOpenTaxonomy,
                 onOpenSettings: onOpenSettings,
+                onOpenMoments: onOpenMoments,
+                onOpenLinks: onOpenLinks,
+                savedSitesCount: savedSitesCount,
+                onOpenSiteSwitcher: onOpenSiteSwitcher,
               ),
             );
           },
@@ -200,6 +212,10 @@ class _DashboardContent extends StatelessWidget {
     required this.onOpenSinglePages,
     required this.onOpenTaxonomy,
     required this.onOpenSettings,
+    required this.onOpenMoments,
+    required this.onOpenLinks,
+    required this.savedSitesCount,
+    required this.onOpenSiteSwitcher,
   });
 
   final DashboardData data;
@@ -219,6 +235,10 @@ class _DashboardContent extends StatelessWidget {
   final VoidCallback onOpenSinglePages;
   final VoidCallback onOpenTaxonomy;
   final VoidCallback onOpenSettings;
+  final VoidCallback onOpenMoments;
+  final VoidCallback onOpenLinks;
+  final int savedSitesCount;
+  final VoidCallback onOpenSiteSwitcher;
 
   @override
   Widget build(BuildContext context) {
@@ -261,6 +281,8 @@ class _DashboardContent extends StatelessWidget {
           session: session,
           stats: stats,
           themeMode: themeMode,
+          savedSitesCount: savedSitesCount,
+          onSwitchSiteTap: onOpenSiteSwitcher,
           onThemeTap: onThemeTap,
           onLogoutTap: onLogoutTap,
         ),
@@ -343,6 +365,43 @@ class _DashboardContent extends StatelessWidget {
             ),
           ],
         ),
+        if (data.momentsAvailable || data.linksAvailable) ...[
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              if (data.momentsAvailable)
+                Expanded(
+                  child: _PluginShortcutCard(
+                    icon: Icons.bubble_chart_outlined,
+                    shape: M3EShapeKind.cookie9Sided,
+                    label: '瞬间',
+                    subtitle: '记录此刻片段',
+                    background: colors.tertiaryContainer,
+                    foreground: colors.onTertiaryContainer,
+                    iconBackground: colors.tertiary,
+                    iconForeground: colors.onTertiary,
+                    onTap: onOpenMoments,
+                  ),
+                ),
+              if (data.momentsAvailable && data.linksAvailable)
+                const SizedBox(width: 8),
+              if (data.linksAvailable)
+                Expanded(
+                  child: _PluginShortcutCard(
+                    icon: Icons.link_rounded,
+                    shape: M3EShapeKind.clover4Leaf,
+                    label: '友情链接',
+                    subtitle: '互链喜欢的站点',
+                    background: colors.secondaryContainer,
+                    foreground: colors.onSecondaryContainer,
+                    iconBackground: colors.secondary,
+                    iconForeground: colors.onSecondary,
+                    onTap: onOpenLinks,
+                  ),
+                ),
+            ],
+          ),
+        ],
         if (data.continuePost != null) ...[
           const SizedBox(height: 10),
           _ContinueCard(
@@ -400,6 +459,8 @@ class _WelcomeHero extends StatelessWidget {
     required this.session,
     required this.stats,
     required this.themeMode,
+    required this.savedSitesCount,
+    required this.onSwitchSiteTap,
     required this.onThemeTap,
     required this.onLogoutTap,
   });
@@ -407,6 +468,8 @@ class _WelcomeHero extends StatelessWidget {
   final HaloSession session;
   final HaloDashboardStats stats;
   final ThemeMode themeMode;
+  final int savedSitesCount;
+  final VoidCallback onSwitchSiteTap;
   final VoidCallback onThemeTap;
   final VoidCallback onLogoutTap;
 
@@ -548,6 +611,21 @@ class _WelcomeHero extends StatelessWidget {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    IconButton(
+                      tooltip: savedSitesCount > 1 ? '切换站点' : '站点管理',
+                      visualDensity: VisualDensity.compact,
+                      constraints: const BoxConstraints(
+                        minWidth: 30,
+                        minHeight: 32,
+                      ),
+                      padding: EdgeInsets.zero,
+                      onPressed: onSwitchSiteTap,
+                      icon: Icon(
+                        Icons.domain_rounded,
+                        size: 20,
+                        color: colors.onPrimaryContainer,
+                      ),
+                    ),
                     IconButton(
                       tooltip: '切换主题',
                       visualDensity: VisualDensity.compact,
@@ -1077,6 +1155,88 @@ class _QuickAction extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PluginShortcutCard extends StatelessWidget {
+  const _PluginShortcutCard({
+    required this.icon,
+    required this.shape,
+    required this.label,
+    required this.subtitle,
+    required this.background,
+    required this.foreground,
+    required this.iconBackground,
+    required this.iconForeground,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final M3EShapeKind shape;
+  final String label;
+  final String subtitle;
+  final Color background;
+  final Color foreground;
+  final Color iconBackground;
+  final Color iconForeground;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return _PressScaleCard(
+      onPressed: onTap,
+      color: background,
+      borderRadius: BorderRadius.circular(22),
+      semanticLabel: label,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(9, 10, 7, 10),
+        child: Row(
+          children: [
+            _ShapeIconBadge(
+              kind: shape,
+              size: 34,
+              background: iconBackground,
+              iconColor: iconForeground,
+              icon: icon,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: foreground,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: foreground.withValues(alpha: 0.74),
+                      fontSize: 10,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(
+              Icons.arrow_outward_rounded,
+              size: 15,
+              color: foreground.withValues(alpha: 0.7),
+            ),
+          ],
         ),
       ),
     );

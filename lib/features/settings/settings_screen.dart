@@ -9,8 +9,9 @@ import '../../widgets/halo_image.dart';
 import '../../widgets/m3e_filter_group.dart';
 import '../../widgets/segmented_list.dart';
 import '../browser/in_app_browser_screen.dart';
+import '../sites/site_switcher_sheet.dart';
 
-const String kMiniHaloVersion = '0.6.0+6';
+const String kMiniHaloVersion = '0.7.0+7';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key, required this.controller});
@@ -105,6 +106,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         showAppSnack(context, '清理缓存失败：$e', isError: true);
       }
     }
+  }
+
+  Future<void> _openSiteSwitcher() async {
+    await showSiteSwitcherSheet(context, controller: widget.controller);
   }
 
   @override
@@ -529,10 +534,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
             return ListTile(
               contentPadding: const EdgeInsets.symmetric(horizontal: 14),
               leading: const Icon(Icons.switch_account_outlined),
-              title: const Text('多站点切换'),
-              subtitle: const Text('即将支持：当前固定连接一个 Halo 站点'),
+              title: const Text('站点管理'),
+              subtitle: const Text('查看已保存站点、切换或清理站点 Cookie'),
               trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => showAppSnack(context, '多站点切换将在后续版本开放'),
+              onTap: _openSiteSwitcher,
             );
           default:
             return ListTile(

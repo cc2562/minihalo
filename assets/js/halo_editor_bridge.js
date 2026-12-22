@@ -1839,6 +1839,35 @@
         var settingsRes = findAndClickSettingsButton();
         ok = settingsRes.ok;
         usedLayer = 'domProxy';
+      } else if (command === 'setTitle') {
+        var titleEl = findTitleInput();
+        if (titleEl) {
+          try {
+            var nextTitle = String(payload.title == null ? '' : payload.title);
+            var wasDirty = state.isDirty;
+            var keepRevision = state.changeRevision;
+            var proto =
+              titleEl.tagName === 'TEXTAREA'
+                ? HTMLTextAreaElement.prototype
+                : HTMLInputElement.prototype;
+            var descriptor = Object.getOwnPropertyDescriptor(proto, 'value');
+            if (descriptor && descriptor.set) {
+              descriptor.set.call(titleEl, nextTitle);
+            } else {
+              titleEl.value = nextTitle;
+            }
+            titleEl.dispatchEvent(new Event('input', { bubbles: true }));
+            titleEl.dispatchEvent(new Event('change', { bubbles: true }));
+            if (!wasDirty) {
+              state.isDirty = false;
+              state.changeRevision = keepRevision;
+            }
+            ok = true;
+            usedLayer = 'domProxy';
+          } catch (titleErr) {
+            ok = false;
+          }
+        }
       } else if (command === 'setLink' || command === 'unsetLink') {
         var hrefVal = command === 'unsetLink' ? '' : String(payload.href || '').trim();
         var textVal = command === 'unsetLink' ? '' : String(payload.text || '');
@@ -2054,6 +2083,7 @@
       command !== 'blur' &&
       command !== 'triggerSave' &&
       command !== 'focus' &&
+      command !== 'setTitle' &&
       command !== 'openSettings'
     ) {
       state.isDirty = true;

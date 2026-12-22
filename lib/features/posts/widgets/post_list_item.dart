@@ -14,6 +14,8 @@ class PostListItem extends StatelessWidget {
     required this.busy,
     required this.onMore,
     this.moreTooltip = '文章操作',
+    this.selectionMode = false,
+    this.selected = false,
   });
 
   final HaloPostSummary post;
@@ -21,6 +23,8 @@ class PostListItem extends StatelessWidget {
   final bool busy;
   final VoidCallback onMore;
   final String moreTooltip;
+  final bool selectionMode;
+  final bool selected;
 
   Color _statusColor(ColorScheme colors) {
     if (post.deleted) return colors.error;
@@ -130,7 +134,20 @@ class PostListItem extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 4),
-                    if (busy)
+                    if (selectionMode)
+                      Padding(
+                        padding: const EdgeInsets.all(7),
+                        child: Icon(
+                          selected
+                              ? Icons.check_circle_rounded
+                              : Icons.radio_button_unchecked_rounded,
+                          size: 21,
+                          color: selected
+                              ? colors.primary
+                              : colors.onSurfaceVariant,
+                        ),
+                      )
+                    else if (busy)
                       const Padding(
                         padding: EdgeInsets.all(7),
                         child: AppInlineLoader(size: 18),

@@ -15,6 +15,8 @@ class DashboardData {
     required this.recentPosts,
     required this.recentComments,
     required this.continuePost,
+    this.momentsAvailable = false,
+    this.linksAvailable = false,
   });
 
   final HaloDashboardStats stats;
@@ -22,6 +24,8 @@ class DashboardData {
   final List<HaloPostSummary> recentPosts;
   final List<HaloComment> recentComments;
   final HaloPostSummary? continuePost;
+  final bool momentsAvailable;
+  final bool linksAvailable;
 }
 
 class DashboardController extends ChangeNotifier {
@@ -62,6 +66,8 @@ class DashboardController extends ChangeNotifier {
         _loadPendingComments(),
         _loadRecentComments(),
         _loadContinuePost(),
+        _probeMoments(),
+        _probeLinks(),
       ]);
       if (generation != _generation || _disposed) return;
 
@@ -70,6 +76,8 @@ class DashboardController extends ChangeNotifier {
       final pending = results[2] as int?;
       final comments = results[3] as List<HaloComment>;
       final continueResult = results[4] as _ContinueResult;
+      final momentsAvailable = results[5] as bool;
+      final linksAvailable = results[6] as bool;
 
       data = DashboardData(
         stats: stats,
@@ -77,6 +85,8 @@ class DashboardController extends ChangeNotifier {
         recentPosts: page.items.take(5).toList(growable: false),
         recentComments: comments.take(5).toList(growable: false),
         continuePost: continueResult.post,
+        momentsAvailable: momentsAvailable,
+        linksAvailable: linksAvailable,
       );
       error = null;
     } catch (e) {
@@ -117,6 +127,23 @@ class DashboardController extends ChangeNotifier {
     } catch (_) {
       // Comment permissions are optional for the dashboard.
       return const [];
+    }
+  }
+
+  Future<bool> _probeMoments() async {
+    try {
+      return await api.probeMomentsPlugin();
+    } catch (_) {
+      // An uninstalled plugin (404/405) or probe failure stays silent.
+      return false;
+    }
+  }
+
+  Future<bool> _probeLinks() async {
+    try {
+      return await api.probeLinksPlugin();
+    } catch (_) {
+      return false;
     }
   }
 

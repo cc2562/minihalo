@@ -45,7 +45,14 @@ class _MiniHaloAppState extends State<MiniHaloApp> {
 
   void _handleControllerChanged() {
     final currentSession = widget.controller.session;
-    if (_lastSession != null && currentSession == null) {
+    final last = _lastSession;
+    final signedOut = last != null && currentSession == null;
+    final siteChanged =
+        last != null &&
+        currentSession != null &&
+        (last.siteUrl != currentSession.siteUrl ||
+            last.username != currentSession.username);
+    if (signedOut || siteChanged) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _navigatorKey.currentState?.popUntil((route) => route.isFirst);
       });
@@ -85,7 +92,9 @@ class _MiniHaloAppState extends State<MiniHaloApp> {
           home = const _LaunchSplash();
         } else if (controller.isAuthenticated) {
           home = HomeShell(
-            key: ValueKey('shell-${controller.session!.siteUrl}'),
+            key: ValueKey(
+              'shell-${controller.session!.siteUrl}-${controller.siteRevision}',
+            ),
             controller: controller,
           );
         } else {

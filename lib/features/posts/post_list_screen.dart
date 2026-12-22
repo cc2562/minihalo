@@ -3,9 +3,11 @@ import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../controllers/post_list_controller.dart';
+import '../../models/batch_result.dart';
 import '../../models/halo_post.dart';
 import '../../models/halo_session.dart';
 import '../../widgets/app_feedback.dart';
+import '../../widgets/batch_selection_bar.dart';
 import '../../widgets/m3e_app_fab.dart';
 import '../../widgets/m3e_dropdown_field.dart';
 import '../../widgets/m3e_filter_group.dart';
@@ -53,6 +55,8 @@ class PostListScreen extends StatefulWidget {
 class _PostListScreenState extends State<PostListScreen> {
   final _searchController = TextEditingController();
   final _scrollController = ScrollController();
+  final Set<String> _selectedNames = <String>{};
+  bool _selectionMode = false;
 
   @override
   void initState() {
@@ -251,6 +255,185 @@ class _PostListScreenState extends State<PostListScreen> {
     );
   }
 
+  bool get _inRecycleBin =>
+      widget.controller.query.status == PostStatusFilter.recycleBin;
+
+  void _enterSelectionMode() {
+    if (widget.controller.batchRunning) return;
+    setState(() {
+      _selectionMode = true;
+      _selectedNames.clear();
+    });
+  }
+
+  void _enterSelection(HaloPostSummary post) {
+    if (widget.controller.batchRunning) return;
+    setState(() {
+      _selectionMode = true;
+      _selectedNames.add(post.name);
+    });
+  }
+
+  void _toggleSelection(HaloPostSummary post) {
+    if (widget.controller.batchRunning) return;
+    setState(() {
+      if (!_selectedNames.remove(post.name)) {
+        _selectedNames.add(post.name);
+      }
+    });
+  }
+
+  void _exitSelection() {
+    if (widget.controller.batchRunning) return;
+    setState(() {
+      _selectionMode = false;
+      _selectedNames.clear();
+    });
+  }
+
+  void _toggleSelectAll(PostListController controller) {
+    if (controller.batchRunning) return;
+    final all = controller.posts;
+    setState(() {
+      if (all.isNotEmpty && _selectedNames.length == all.length) {
+        _selectedNames.clear();
+      } else {
+        _selectedNames
+          ..clear()
+          ..addAll(all.map((post) => post.name));
+      }
+    });
+  }
+
+  List<HaloPostSummary> _selectedPosts(PostListController controller) {
+    return controller.posts
+        .where((post) => _selectedNames.contains(post.name))
+        .toList(growable: false);
+  }
+
+  Future<void> _runPostBatch({
+    required String label,
+    required Future<BatchOperationResult> Function(List<HaloPostSummary>)
+    action,
+    String? confirmTitle,
+    String? confirmMessage,
+    String confirmLabel = '确认',
+    bool destructive = false,
+  }) async {
+    if (widget.controller.batchRunning) return;
+    final selected = _selectedPosts(widget.controller);
+    if (selected.isEmpty) {
+      showAppSnack(context, '请先选择至少一篇文章', isError: true);
+      return;
+    }
+    if (confirmTitle != null) {
+      final confirmed = await showAppConfirmDialog(
+        context,
+        title: confirmTitle,
+        message: confirmMessage ?? '',
+        confirmLabel: confirmLabel,
+        destructive: destructive,
+      );
+      if (!confirmed || !mounted) return;
+    }
+    final result = await action(selected);
+    if (!mounted) return;
+    setState(() {
+      _selectionMode = false;
+      _selectedNames.clear();
+    });
+    if (result.succeeded > 0) widget.onDataChanged();
+    final detail = result.hasFailures && result.lastError != null
+        ? '（${result.lastError}）'
+        : '';
+    showAppSnack(
+      context,
+      '$label：${result.summaryLine}$detail',
+      isError: result.hasFailures,
+    );
+  }
+
+  Future<void> _batchPublish() {
+    return _runPostBatch(
+      label: '批量发布',
+      action: (posts) => widget.controller.batchPublish(posts),
+    );
+  }
+
+  Future<void> _batchUnpublish() {
+    final count = _selectedNames.length;
+    return _runPostBatch(
+      label: '批量取消发布',
+      confirmTitle: '取消发布所选的 $count 篇文章？',
+      confirmMessage: '取消发布后文章会回到草稿状态，前台将无法访问。',
+      confirmLabel: '取消发布',
+      destructive: true,
+      action: (posts) => widget.controller.batchUnpublish(posts),
+    );
+  }
+
+  Future<void> _batchRecycle() {
+    final count = _selectedNames.length;
+    return _runPostBatch(
+      label: '批量移入回收站',
+      confirmTitle: '将所选的 $count 篇文章移入回收站？',
+      confirmMessage: '文章会从当前列表移除，稍后仍可在回收站中恢复。',
+      confirmLabel: '移入回收站',
+      destructive: true,
+      action: (posts) => widget.controller.batchRecycle(posts),
+    );
+  }
+
+  Future<void> _batchRestore() {
+    return _runPostBatch(
+      label: '批量恢复',
+      action: (posts) => widget.controller.batchRestore(posts),
+    );
+  }
+
+  Future<void> _batchDeletePermanently() {
+    final count = _selectedNames.length;
+    return _runPostBatch(
+      label: '批量彻底删除',
+      confirmTitle: '彻底删除所选的 $count 篇文章？',
+      confirmMessage: '文章及其内容快照会被永久删除，此操作不可恢复，也无法从回收站找回。',
+      confirmLabel: '彻底删除',
+      destructive: true,
+      action: (posts) => widget.controller.batchDeletePermanently(posts),
+    );
+  }
+
+  Future<void> _clearRecycleBin() async {
+    if (widget.controller.batchRunning) return;
+    final confirmed = await showAppConfirmDialog(
+      context,
+      title: '清空回收站？',
+      message: '将彻底删除回收站中的全部文章及其内容快照，此操作不可恢复。\n\n正在加载当前回收站列表后执行。',
+      confirmLabel: '清空回收站',
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
+    try {
+      final result = await widget.controller.clearRecycleBin();
+      if (!mounted) return;
+      if (result.total == 0) {
+        showAppSnack(context, '回收站为空，无需清空');
+        return;
+      }
+      if (result.succeeded > 0) widget.onDataChanged();
+      final detail = result.hasFailures && result.lastError != null
+          ? '（${result.lastError}）'
+          : '';
+      showAppSnack(
+        context,
+        '清空回收站：${result.summaryLine}$detail',
+        isError: result.hasFailures,
+      );
+    } catch (e) {
+      if (mounted) showAppSnack(context, '清空回收站失败：$e', isError: true);
+    }
+  }
+
   String _categoryName(String? name) {
     if (name == null) return '';
     for (final category in widget.controller.categories) {
@@ -269,11 +452,14 @@ class _PostListScreenState extends State<PostListScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      floatingActionButton: M3EAppFab(
-        label: '新建文章',
-        icon: Icons.add_rounded,
-        onPressed: widget.onCreatePost,
-      ),
+      floatingActionButton: _selectionMode
+          ? null
+          : M3EAppFab(
+              label: '新建文章',
+              icon: Icons.add_rounded,
+              onPressed: widget.onCreatePost,
+            ),
+      bottomNavigationBar: _selectionMode ? _buildSelectionBar(context) : null,
       body: SafeArea(
         bottom: false,
         child: ListenableBuilder(
@@ -288,7 +474,21 @@ class _PostListScreenState extends State<PostListScreen> {
                 query.hasAdvancedFilters;
             return Column(
               children: [
-                Padding(
+                if (_selectionMode)
+                  BatchSelectionHeader(
+                    selectedCount: _selectedNames.length,
+                    totalCount: posts.length,
+                    busy: controller.batchRunning,
+                    onExit: _exitSelection,
+                    onToggleAll: () => _toggleSelectAll(controller),
+                    progressLabel: controller.batchRunning
+                        ? controller.batchTotal > 0
+                              ? '正在批量处理 ${controller.batchDone}/${controller.batchTotal}…'
+                              : '正在读取回收站文章…'
+                        : null,
+                  )
+                else
+                  Padding(
                   padding: const EdgeInsets.fromLTRB(16, 12, 12, 6),
                   child: Row(
                     children: [
@@ -316,6 +516,40 @@ class _PostListScreenState extends State<PostListScreen> {
                         count: query.enabledFilterCount,
                         onTap: _openFilterSheet,
                       ),
+                      IconButton(
+                        tooltip: '多选文章',
+                        visualDensity: VisualDensity.compact,
+                        constraints: const BoxConstraints(
+                          minWidth: 36,
+                          minHeight: 36,
+                        ),
+                        padding: EdgeInsets.zero,
+                        onPressed: posts.isEmpty || controller.batchRunning
+                            ? null
+                            : _enterSelectionMode,
+                        icon: const Icon(
+                          Icons.checklist_rounded,
+                          size: 22,
+                        ),
+                      ),
+                      if (_inRecycleBin)
+                        IconButton(
+                          tooltip: '清空回收站',
+                          visualDensity: VisualDensity.compact,
+                          constraints: const BoxConstraints(
+                            minWidth: 36,
+                            minHeight: 36,
+                          ),
+                          padding: EdgeInsets.zero,
+                          onPressed: posts.isEmpty || controller.batchRunning
+                              ? null
+                              : _clearRecycleBin,
+                          icon: Icon(
+                            Icons.delete_sweep_rounded,
+                            size: 22,
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
                       if (widget.onOpenSinglePages != null ||
                           widget.onOpenTaxonomy != null)
                         M3EIconMenuButton(
@@ -344,7 +578,8 @@ class _PostListScreenState extends State<PostListScreen> {
                     ],
                   ),
                 ),
-                Padding(
+                if (!_selectionMode)
+                  Padding(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
                   child: ValueListenableBuilder<TextEditingValue>(
                     valueListenable: _searchController,
@@ -378,7 +613,8 @@ class _PostListScreenState extends State<PostListScreen> {
                     },
                   ),
                 ),
-                M3EFilterGroup(
+                if (!_selectionMode)
+                  M3EFilterGroup(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                   selectedIndex: PostStatusFilter.values.indexOf(query.status),
                   semanticLabel: '文章状态筛选',
@@ -390,7 +626,7 @@ class _PostListScreenState extends State<PostListScreen> {
                       ),
                   ],
                 ),
-                if (query.hasAdvancedFilters)
+                if (!_selectionMode && query.hasAdvancedFilters)
                   _ActiveFilters(
                     categoryName: _categoryName(query.categoryName),
                     tags: {
@@ -420,7 +656,13 @@ class _PostListScreenState extends State<PostListScreen> {
                     ),
                     onReset: controller.resetAdvancedFilters,
                   ),
-                if (controller.refreshing) const AppLinearLoader(),
+                if (controller.refreshing || controller.batchRunning)
+                  AppLinearLoader(
+                    value:
+                        controller.batchRunning && controller.batchTotal > 0
+                        ? controller.batchDone / controller.batchTotal
+                        : null,
+                  ),
                 Expanded(
                   child: _buildBody(
                     context,
@@ -434,6 +676,49 @@ class _PostListScreenState extends State<PostListScreen> {
           },
         ),
       ),
+    );
+  }
+
+  Widget _buildSelectionBar(BuildContext context) {
+    final controller = widget.controller;
+    final enabled =
+        _selectedNames.isNotEmpty && !controller.batchRunning;
+    if (_inRecycleBin) {
+      return BatchSelectionBar(
+        actions: [
+          BatchSelectionAction(
+            icon: Icons.restore_rounded,
+            label: '批量恢复',
+            onTap: enabled ? () => _batchRestore() : null,
+          ),
+          BatchSelectionAction(
+            icon: Icons.delete_forever_outlined,
+            label: '彻底删除',
+            destructive: true,
+            onTap: enabled ? () => _batchDeletePermanently() : null,
+          ),
+        ],
+      );
+    }
+    return BatchSelectionBar(
+      actions: [
+        BatchSelectionAction(
+          icon: Icons.publish_rounded,
+          label: '批量发布',
+          onTap: enabled ? () => _batchPublish() : null,
+        ),
+        BatchSelectionAction(
+          icon: Icons.unpublished_rounded,
+          label: '取消发布',
+          onTap: enabled ? () => _batchUnpublish() : null,
+        ),
+        BatchSelectionAction(
+          icon: Icons.delete_sweep_outlined,
+          label: '移入回收站',
+          destructive: true,
+          onTap: enabled ? () => _batchRecycle() : null,
+        ),
+      ],
     );
   }
 
@@ -502,15 +787,35 @@ class _PostListScreenState extends State<PostListScreen> {
           if (index == posts.length) return _buildFooter(context, controller);
           final post = posts[index];
           final busy = controller.isBusy(post.name);
+          final locked = busy || controller.batchRunning;
+          final selected = _selectedNames.contains(post.name);
           return SegmentedSurface(
             radius: segmentRadiusFor(index, posts.length),
-            selected: false,
-            onTap: busy ? null : () => widget.onOpenEditor(post),
-            onLongPress: busy ? null : () => _openPostActions(post),
+            selected: _selectionMode && selected,
+            onTap: locked
+                ? null
+                : () {
+                    if (_selectionMode) {
+                      _toggleSelection(post);
+                    } else {
+                      widget.onOpenEditor(post);
+                    }
+                  },
+            onLongPress: locked
+                ? null
+                : () {
+                    if (_selectionMode) {
+                      _toggleSelection(post);
+                    } else {
+                      _enterSelection(post);
+                    }
+                  },
             child: PostListItem(
               post: post,
               session: widget.session,
               busy: busy,
+              selectionMode: _selectionMode,
+              selected: selected,
               onMore: () => _openPostActions(post),
             ),
           );

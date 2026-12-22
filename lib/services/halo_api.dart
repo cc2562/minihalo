@@ -1,6 +1,9 @@
 import '../models/halo_attachment.dart';
 import '../models/halo_comment.dart';
+import '../models/halo_link.dart';
+import '../models/halo_moment.dart';
 import '../models/halo_post.dart';
+import '../models/halo_post_settings.dart';
 import '../models/halo_session.dart';
 import '../models/halo_stats.dart';
 import '../models/halo_taxonomy.dart';
@@ -67,6 +70,13 @@ abstract class HaloApi {
   Future<HaloPostContent> fetchPostHeadContent(String name);
 
   Future<HaloPostSummary> createDraft({String? title});
+
+  Future<HaloPostSettings> fetchPostSettings(String name);
+
+  Future<HaloPostSettings> updatePostSettings(
+    String name,
+    HaloPostSettings settings,
+  );
 
   Future<HaloPostContent> saveDraftContent({
     required String postName,
@@ -151,4 +161,57 @@ abstract class HaloApi {
     required String policyName,
     String? groupName,
   });
+
+  // Moments (plugin-moments, silently hidden when unavailable).
+
+  Future<bool> probeMomentsPlugin();
+
+  Future<HaloMomentPage> fetchMoments(MomentQuery query);
+
+  Future<HaloMoment?> fetchMomentByName(String name);
+
+  Future<HaloMoment> createMoment(HaloMomentDraft draft);
+
+  Future<HaloMoment> updateMoment(String name, HaloMomentDraft draft);
+
+  Future<void> deleteMoment(String name);
+
+  // Links and link groups (plugin-links, silently hidden when unavailable).
+
+  Future<bool> probeLinksPlugin();
+
+  Future<HaloLinkPage> fetchLinks(LinkQuery query);
+
+  Future<HaloLink?> fetchLinkByName(String name);
+
+  Future<HaloLink> createLink(HaloLinkDraft draft);
+
+  Future<HaloLink> updateLink(String name, HaloLinkDraft draft);
+
+  Future<void> deleteLink(String name);
+
+  Future<List<HaloLinkGroup>> fetchLinkGroups();
+
+  Future<HaloLinkGroup> createLinkGroup(
+    String displayName, {
+    int priority = 0,
+  });
+
+  Future<HaloLinkGroup> updateLinkGroup(
+    String name, {
+    required String displayName,
+    int? priority,
+  });
+
+  Future<void> deleteLinkGroup(String name);
+
+  Future<HaloLinkApplicationPage> fetchLinkApplications({
+    String status = 'PENDING',
+    int page = 1,
+    int size = 20,
+  });
+
+  Future<void> approveLinkApplication(String name);
+
+  Future<void> rejectLinkApplication(String name);
 }

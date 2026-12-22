@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart' show ChangeNotifier;
 
+import '../models/batch_result.dart';
 import '../models/halo_comment.dart';
 import '../models/halo_stats.dart';
 import '../services/halo_api.dart';
@@ -24,6 +25,9 @@ class CommentListController extends ChangeNotifier {
   bool loadingMore = false;
   bool refreshing = false;
   bool scanning = false;
+  bool batchRunning = false;
+  int batchDone = 0;
+  int batchTotal = 0;
   bool _initialized = false;
   String? error;
   String? refreshError;
@@ -314,6 +318,86 @@ class CommentListController extends ChangeNotifier {
       final cached = _scanCache;
       if (cached != null) {
         _scanCache = cached.where((item) => item.name != name).toList();
+      }
+    }
+  }
+
+  Future<BatchOperationResult> batchApprove(Iterable<HaloComment> comments) {
+    return _runBatch(
+      comments.toList(growable: false),
+      (comment) => api.updateCommentFlags(comment.name, approved: true),
+    );
+  }
+
+  Future<BatchOperationResult> batchHide(Iterable<HaloComment> comments) {
+    return _runBatch(
+      comments.toList(growable: false),
+      (comment) => api.updateCommentFlags(comment.name, hidden: true),
+    );
+  }
+
+  Future<BatchOperationResult> batchDelete(Iterable<HaloComment> comments) {
+    return _runBatch(
+      comments.toList(growable: false),
+      (comment) => api.deleteComment(comment.name),
+    );
+  }
+
+  Future<BatchOperationResult> _runBatch(
+    List<HaloComment> items,
+    Future<void> Function(HaloComment) action, {
+    int concurrency = 3,
+  }) async {
+    if (batchRunning || _disposed || items.isEmpty) {
+      return const BatchOperationResult();
+    }
+    batchRunning = true;
+    batchDone = 0;
+    batchTotal = items.length;
+    _notify();
+    var succeeded = 0;
+    var failed = 0;
+    String? lastError;
+    var index = 0;
+    try {
+      Future<void> worker() async {
+        while (true) {
+          if (index >= items.length) return;
+          final item = items[index++];
+          try {
+            await action(item);
+            succeeded++;
+          } catch (e) {
+            failed++;
+            lastError ??= e.toString();
+          }
+          if (batchDone < batchTotal) batchDone++;
+          _notify();
+        }
+      }
+
+      final workerCount = math.min(concurrency, items.length);
+      await Future.wait(List.generate(workerCount, (_) => worker()));
+      if (_disposed) {
+        return BatchOperationResult(
+          succeeded: succeeded,
+          failed: failed,
+          lastError: lastError,
+        );
+      }
+      await _reload(keepItems: _comments.isNotEmpty);
+      unawaited(loadCounts());
+      return BatchOperationResult(
+        succeeded: succeeded,
+        failed: failed,
+        lastError: lastError,
+      );
+    } finally {
+      if (!_disposed) {
+        batchRunning = false;
+        batchDone = 0;
+        batchTotal = 0;
+        _notify();
       }
     }
   }

@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import '../controllers/attachment_controller.dart';
 import '../controllers/comment_list_controller.dart';
 import '../controllers/dashboard_controller.dart';
+import '../controllers/link_list_controller.dart';
+import '../controllers/moment_list_controller.dart';
 import '../controllers/post_list_controller.dart';
 import '../controllers/single_page_list_controller.dart';
 import '../controllers/taxonomy_controller.dart';
@@ -11,9 +13,12 @@ import '../features/attachments/attachment_screen.dart';
 import '../features/comments/comment_list_screen.dart';
 import '../features/dashboard/dashboard_screen.dart';
 import '../features/editor/editor_screen.dart';
+import '../features/links/links_screen.dart';
+import '../features/moments/moment_list_screen.dart';
 import '../features/posts/post_list_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/single_pages/single_page_list_screen.dart';
+import '../features/sites/site_switcher_sheet.dart';
 import '../features/taxonomy/taxonomy_screen.dart';
 import '../models/editor_target.dart';
 import '../models/halo_comment.dart';
@@ -39,6 +44,8 @@ class _HomeShellState extends State<HomeShell> {
   late final AttachmentController _attachments;
   late final SinglePageListController _singlePages;
   late final TaxonomyController _taxonomy;
+  late final MomentListController _moments;
+  late final LinkListController _links;
   final Set<int> _visitedTabs = <int>{0};
   final ValueNotifier<CommentOpenRequest?> _commentOpenRequest = ValueNotifier(
     null,
@@ -61,6 +68,8 @@ class _HomeShellState extends State<HomeShell> {
     _attachments = AttachmentController(api: _api);
     _singlePages = SinglePageListController(api: _api);
     _taxonomy = TaxonomyController(api: _api);
+    _moments = MomentListController(api: _api);
+    _links = LinkListController(api: _api);
     _dashboard.load();
   }
 
@@ -73,6 +82,8 @@ class _HomeShellState extends State<HomeShell> {
     _attachments.dispose();
     _singlePages.dispose();
     _taxonomy.dispose();
+    _moments.dispose();
+    _links.dispose();
     super.dispose();
   }
 
@@ -109,9 +120,16 @@ class _HomeShellState extends State<HomeShell> {
     EditorTargetType target = EditorTargetType.post,
     bool fromSinglePageRoute = false,
   }) async {
+    final appController = widget.controller;
+    final session = appController.session;
+    if (session == null) return;
+    final storage = appController.storage;
+    final localDrafts = appController.localDrafts;
+    final preferences = appController.editorPreferences;
+    final onSessionExpired = appController.handleUnauthorized;
     if (target == EditorTargetType.post) {
       try {
-        await widget.controller.storage.saveLastPostName(post.name);
+        await storage.saveLastPostName(post.name);
       } catch (_) {
         // Editing can continue even if "continue editing" cannot be remembered.
       }
@@ -121,13 +139,13 @@ class _HomeShellState extends State<HomeShell> {
       MaterialPageRoute(
         builder: (_) => EditorScreen(
           api: _api,
-          session: widget.controller.session!,
-          storage: widget.controller.storage,
+          session: session,
+          storage: storage,
           post: post,
           target: target,
-          localDrafts: widget.controller.localDrafts,
-          preferences: widget.controller.editorPreferences,
-          onSessionExpired: widget.controller.handleUnauthorized,
+          localDrafts: localDrafts,
+          preferences: preferences,
+          onSessionExpired: onSessionExpired,
         ),
       ),
     );
@@ -173,11 +191,13 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   Future<void> _openSinglePages() async {
+    final session = widget.controller.session;
+    if (session == null || !mounted) return;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => SinglePageListScreen(
           controller: _singlePages,
-          session: widget.controller.session!,
+          session: session,
           onCreatePage: _createSinglePage,
           onOpenEditor: (page) => _openEditor(
             page,
@@ -193,12 +213,14 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   Future<void> _openTaxonomy() async {
+    final session = widget.controller.session;
+    if (session == null || !mounted) return;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => TaxonomyScreen(
           api: _api,
           controller: _taxonomy,
-          session: widget.controller.session!,
+          session: session,
           onChanged: () => _posts.loadTaxonomy(),
         ),
       ),
@@ -211,6 +233,45 @@ class _HomeShellState extends State<HomeShell> {
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => SettingsScreen(controller: widget.controller),
+      ),
+    );
+    if (!mounted) return;
+    _dashboard.refresh();
+  }
+
+  Future<void> _openMoments() async {
+    final session = widget.controller.session;
+    if (session == null || !mounted) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => MomentListScreen(
+          controller: _moments,
+          api: _api,
+          session: session,
+          taxonomy: _taxonomy,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    _dashboard.refresh();
+  }
+
+  Future<void> _openSiteSwitcher() async {
+    await showSiteSwitcherSheet(
+      context,
+      controller: widget.controller,
+    );
+  }
+
+  Future<void> _openLinks() async {
+    final session = widget.controller.session;
+    if (session == null || !mounted) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => LinksScreen(
+          controller: _links,
+          session: session,
+        ),
       ),
     );
     if (!mounted) return;
@@ -244,13 +305,15 @@ class _HomeShellState extends State<HomeShell> {
   @override
   Widget build(BuildContext context) {
     final controller = widget.controller;
+    final session = controller.session;
+    if (session == null) return const SizedBox.shrink();
     return Scaffold(
       body: IndexedStack(
         index: _tabIndex,
         children: [
           DashboardScreen(
             controller: _dashboard,
-            session: controller.session!,
+            session: session,
             themeMode: controller.themeMode,
             onThemeModeChanged: controller.setThemeMode,
             onLogout: () => controller.logout(),
@@ -265,11 +328,15 @@ class _HomeShellState extends State<HomeShell> {
             onOpenSinglePages: _openSinglePages,
             onOpenTaxonomy: _openTaxonomy,
             onOpenSettings: _openSettings,
+            onOpenMoments: _openMoments,
+            onOpenLinks: _openLinks,
+            savedSitesCount: controller.savedSites.length,
+            onOpenSiteSwitcher: _openSiteSwitcher,
           ),
           if (_visitedTabs.contains(1))
             PostListScreen(
               controller: _posts,
-              session: controller.session!,
+              session: session,
               onCreatePost: _createPost,
               onOpenEditor: _openEditor,
               onDataChanged: _onListDataChanged,
@@ -281,7 +348,7 @@ class _HomeShellState extends State<HomeShell> {
           if (_visitedTabs.contains(2))
             CommentListScreen(
               controller: _comments,
-              session: controller.session!,
+              session: session,
               onDataChanged: _onCommentsChanged,
               openRequest: _commentOpenRequest,
             )
@@ -290,7 +357,7 @@ class _HomeShellState extends State<HomeShell> {
           if (_visitedTabs.contains(3))
             AttachmentScreen(
               controller: _attachments,
-              session: controller.session!,
+              session: session,
             )
           else
             const SizedBox.shrink(),

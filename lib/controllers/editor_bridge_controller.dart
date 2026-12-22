@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -198,6 +199,8 @@ class EditorBridgeController extends ChangeNotifier {
   Future<void> blur() => exec('blur');
   Future<void> triggerHaloNativeSave() => exec('triggerSave');
   Future<Map<String, dynamic>?> openPostSettings() => exec('openSettings');
+  Future<Map<String, dynamic>?> setTitle(String title) =>
+      exec('setTitle', {'title': title});
 
   Future<void> toggleHighlight() => exec('highlight');
   Future<void> toggleSubscript() => exec('subscript');
@@ -238,6 +241,39 @@ class EditorBridgeController extends ChangeNotifier {
     loadProgress = 0;
     notifyListeners();
     await controller.reload();
+  }
+
+  /// Reloads the Halo editor page and waits until the bridge reports ready
+  /// again, so metadata changed through native APIs is fetched fresh.
+  Future<bool> reloadAndWait({
+    Duration timeout = const Duration(seconds: 12),
+  }) async {
+    final controller = _webViewController;
+    if (controller == null) return false;
+    isReady = false;
+    lastError = null;
+    loadProgress = 0;
+    notifyListeners();
+    final completer = Completer<bool>();
+    void handleState() {
+      if (isReady && !completer.isCompleted) {
+        completer.complete(true);
+      }
+    }
+
+    addListener(handleState);
+    try {
+      await controller.reload();
+      return await completer.future.timeout(
+        timeout,
+        onTimeout: () => false,
+      );
+    } catch (e) {
+      _appendLog('error', '重新加载编辑器失败: $e');
+      return false;
+    } finally {
+      removeListener(handleState);
+    }
   }
 
   Future<void> insertPluginNode(String nodeName) =>

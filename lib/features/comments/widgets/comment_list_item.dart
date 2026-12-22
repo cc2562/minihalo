@@ -16,11 +16,15 @@ class CommentListItem extends StatelessWidget {
     required this.onApprove,
     required this.onReply,
     required this.onMore,
+    this.selectionMode = false,
+    this.selected = false,
   });
 
   final HaloComment comment;
   final HaloSession session;
   final bool busy;
+  final bool selectionMode;
+  final bool selected;
   final VoidCallback onApprove;
   final VoidCallback onReply;
   final VoidCallback onMore;
@@ -151,42 +155,62 @@ class CommentListItem extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 8),
-                Row(
-                  children: [
-                    if (showApprove) ...[
-                      _InlineAction(
-                        icon: Icons.check_circle_outline_rounded,
-                        label: '通过',
-                        onTap: busy ? null : onApprove,
-                        highlighted: true,
+                if (selectionMode)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: 4),
+                      child: Icon(
+                        selected
+                            ? Icons.check_circle_rounded
+                            : Icons.radio_button_unchecked_rounded,
+                        size: 21,
+                        color: selected
+                            ? colors.primary
+                            : colors.onSurfaceVariant,
                       ),
-                      const SizedBox(width: 6),
-                    ],
-                    _InlineAction(
-                      icon: Icons.reply_rounded,
-                      label: '回复',
-                      onTap: busy ? null : onReply,
                     ),
-                    const Spacer(),
-                    if (busy)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 10),
-                        child: AppInlineLoader(size: 17),
-                      )
-                    else
-                      IconButton(
-                        tooltip: '更多操作',
-                        onPressed: onMore,
-                        visualDensity: VisualDensity.compact,
-                        constraints: const BoxConstraints(
-                          minWidth: 34,
-                          minHeight: 34,
+                  )
+                else
+                  Row(
+                    children: [
+                      if (showApprove) ...[
+                        _InlineAction(
+                          icon: Icons.check_circle_outline_rounded,
+                          label: '通过',
+                          onTap: busy ? null : onApprove,
+                          highlighted: true,
                         ),
-                        padding: EdgeInsets.zero,
-                        icon: const Icon(Icons.more_horiz_rounded, size: 22),
+                        const SizedBox(width: 6),
+                      ],
+                      _InlineAction(
+                        icon: Icons.reply_rounded,
+                        label: '回复',
+                        onTap: busy ? null : onReply,
                       ),
-                  ],
-                ),
+                      const Spacer(),
+                      if (busy)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 10),
+                          child: AppInlineLoader(size: 17),
+                        )
+                      else
+                        IconButton(
+                          tooltip: '更多操作',
+                          onPressed: onMore,
+                          visualDensity: VisualDensity.compact,
+                          constraints: const BoxConstraints(
+                            minWidth: 34,
+                            minHeight: 34,
+                          ),
+                          padding: EdgeInsets.zero,
+                          icon: const Icon(
+                            Icons.more_horiz_rounded,
+                            size: 22,
+                          ),
+                        ),
+                    ],
+                  ),
               ],
             ),
           ),
