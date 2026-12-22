@@ -112,22 +112,27 @@ class _SegmentedSurfaceState extends State<SegmentedSurface> {
             ? colorScheme.secondaryContainer
             : colorScheme.surfaceContainerLow);
 
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 170),
-      curve: Curves.easeOutBack,
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(color: color, borderRadius: radius),
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          onTap: widget.onTap,
-          onLongPress: widget.onLongPress,
-          onHighlightChanged: (pressed) {
-            if (_pressed == pressed) return;
-            setState(() => _pressed = pressed);
-          },
-          borderRadius: radius,
-          child: widget.child,
+    return AnimatedScale(
+      scale: _pressed ? 0.985 : 1,
+      duration: const Duration(milliseconds: 140),
+      curve: _pressed ? Curves.easeOutCubic : Curves.easeOutBack,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 170),
+        curve: Curves.easeOutBack,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(color: color, borderRadius: radius),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: widget.onTap,
+            onLongPress: widget.onLongPress,
+            onHighlightChanged: (pressed) {
+              if (_pressed == pressed) return;
+              setState(() => _pressed = pressed);
+            },
+            borderRadius: radius,
+            child: widget.child,
+          ),
         ),
       ),
     );
@@ -143,6 +148,7 @@ class PressableSurface extends StatefulWidget {
     this.onLongPress,
     this.borderRadius = const BorderRadius.all(Radius.circular(16)),
     this.backgroundColor,
+    this.pressedBackgroundColor,
     this.padding = const EdgeInsets.all(8),
     this.semanticLabel,
     this.enabled = true,
@@ -153,6 +159,7 @@ class PressableSurface extends StatefulWidget {
   final VoidCallback? onLongPress;
   final BorderRadius borderRadius;
   final Color? backgroundColor;
+  final Color? pressedBackgroundColor;
   final EdgeInsetsGeometry padding;
   final String? semanticLabel;
   final bool enabled;
@@ -169,32 +176,37 @@ class _PressableSurfaceState extends State<PressableSurface> {
     final colorScheme = Theme.of(context).colorScheme;
     final active = widget.enabled && widget.onTap != null;
     final radius = _pressed ? BorderRadius.circular(18) : widget.borderRadius;
-    return Semantics(
-      button: active,
-      label: widget.semanticLabel,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        curve: Curves.easeOutBack,
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          color:
-              widget.backgroundColor ??
-              (_pressed && active
-                  ? colorScheme.secondaryContainer
-                  : Colors.transparent),
-          borderRadius: radius,
-        ),
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            onTap: active ? widget.onTap : null,
-            onLongPress: active ? widget.onLongPress : null,
-            onHighlightChanged: (pressed) {
-              if (_pressed == pressed) return;
-              setState(() => _pressed = pressed);
-            },
+    final pressedColor =
+        widget.pressedBackgroundColor ?? colorScheme.secondaryContainer;
+    return AnimatedScale(
+      scale: _pressed && active ? 0.965 : 1,
+      duration: const Duration(milliseconds: 150),
+      curve: _pressed ? Curves.easeOutCubic : Curves.easeOutBack,
+      child: Semantics(
+        button: active,
+        label: widget.semanticLabel,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          curve: Curves.easeOutBack,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color:
+                widget.backgroundColor ??
+                (_pressed && active ? pressedColor : Colors.transparent),
             borderRadius: radius,
-            child: Padding(padding: widget.padding, child: widget.child),
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              onTap: active ? widget.onTap : null,
+              onLongPress: active ? widget.onLongPress : null,
+              onHighlightChanged: (pressed) {
+                if (_pressed == pressed) return;
+                setState(() => _pressed = pressed);
+              },
+              borderRadius: radius,
+              child: Padding(padding: widget.padding, child: widget.child),
+            ),
           ),
         ),
       ),

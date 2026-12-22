@@ -495,6 +495,10 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('筛选与排序'), findsOneWidget);
     expect(find.text('标签'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('标签')).dy,
+      greaterThan(tester.getTopLeft(find.text('排序方式')).dy),
+    );
   });
 
   testWidgets('四 Tab 联动：待审核跳转、附件网格/列表与详情面板', (tester) async {

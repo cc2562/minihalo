@@ -402,7 +402,7 @@ class _CommentListScreenState extends State<CommentListScreen> {
                     : AppEmptyView(
                         icon: Icons.forum_outlined,
                         title: '还没有评论',
-                        message: '站点收到新评论后，会显示在这里等待审核与回复。',
+                        message: '评论区还很安静，等第一条留言来敲门。',
                       ),
               ),
             ),

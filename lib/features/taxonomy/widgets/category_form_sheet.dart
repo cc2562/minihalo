@@ -7,6 +7,7 @@ import '../../../models/halo_taxonomy.dart';
 import '../../../services/halo_api.dart';
 import '../../../utils/slug.dart';
 import '../../../widgets/app_feedback.dart';
+import '../../../widgets/m3e_dropdown_field.dart';
 import '../../../widgets/segmented_list.dart';
 import '../../../widgets/state_views.dart';
 import 'taxonomy_cover_field.dart';
@@ -245,31 +246,23 @@ class _CategoryFormSheetState extends State<CategoryFormSheet> {
                 ),
               ),
               const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                initialValue: validParent,
-                isExpanded: true,
-                decoration: InputDecoration(
-                  labelText: '父级分类',
-                  prefixIcon: const Icon(Icons.account_tree_outlined),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
+              M3EDropdownField<String>(
+                label: '父级分类',
+                value: validParent,
+                enabled: !_saving,
+                prefixIcon: const Icon(
+                  Icons.account_tree_outlined,
+                  size: 19,
                 ),
-                items: [
-                  const DropdownMenuItem(value: '', child: Text('无父级分类')),
+                options: [
+                  const M3EDropdownOption(value: '', label: '无父级分类'),
                   for (final item in parentOptions)
-                    DropdownMenuItem(
+                    M3EDropdownOption(
                       value: item.name,
-                      child: Text(
-                        item.displayName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                      label: item.displayName,
                     ),
                 ],
-                onChanged: _saving
-                    ? null
-                    : (value) => setState(() => _parentName = value),
+                onChanged: (value) => setState(() => _parentName = value),
               ),
               const SizedBox(height: 12),
               TextField(

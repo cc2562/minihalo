@@ -672,7 +672,7 @@ class _AttachmentScreenState extends State<AttachmentScreen> {
                     : AppEmptyView(
                         icon: Icons.cloud_upload_outlined,
                         title: '还没有附件',
-                        message: '上传图片、视频或文件后，就能在文章中直接引用它们。',
+                        message: '上传第一张图片或文件吧，之后写作时就能随手取用。',
                         actionLabel: '上传附件',
                         onAction: _openUpload,
                       ),

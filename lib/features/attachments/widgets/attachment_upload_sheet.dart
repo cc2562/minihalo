@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
@@ -10,6 +11,7 @@ import '../../../controllers/attachment_controller.dart';
 import '../../../models/halo_attachment.dart';
 import '../../../utils/formatters.dart';
 import '../../../widgets/app_feedback.dart';
+import '../../../widgets/m3e_dropdown_field.dart';
 import '../../../widgets/segmented_list.dart';
 import '../../../widgets/state_views.dart';
 
@@ -21,12 +23,14 @@ class _UploadTask {
     required this.fileName,
     required this.length,
     required this.openRead,
+    this.previewPath,
   });
 
   final String id;
   final String fileName;
   final int length;
   final Stream<List<int>> Function() openRead;
+  final String? previewPath;
   _TaskState state = _TaskState.pending;
   double progress = 0;
   String? error;
@@ -180,6 +184,13 @@ class _AttachmentUploadSheetState extends State<AttachmentUploadSheet> {
   String _nextTaskId() =>
       'task-${_nextId++}-${DateTime.now().microsecondsSinceEpoch}';
 
+  bool _looksLikeImageName(String name) {
+    return RegExp(
+      r'\.(png|jpe?g|gif|webp|bmp|heic|heif)$',
+      caseSensitive: false,
+    ).hasMatch(name.trim());
+  }
+
   Future<void> _pickGallery() async {
     try {
       final files = await _picker.pickMultiImage();
@@ -192,6 +203,7 @@ class _AttachmentUploadSheetState extends State<AttachmentUploadSheet> {
             fileName: file.name,
             length: length,
             openRead: () => file.openRead(),
+            previewPath: file.path,
           ),
         );
       }
@@ -209,14 +221,16 @@ class _AttachmentUploadSheetState extends State<AttachmentUploadSheet> {
       );
       if (file == null) return;
       final length = await file.length();
+      final fileName = file.name.isNotEmpty
+          ? file.name
+          : 'camera-${DateTime.now().millisecondsSinceEpoch}.jpg';
       _addTasks([
         _UploadTask(
           id: _nextTaskId(),
-          fileName: file.name.isNotEmpty
-              ? file.name
-              : 'camera-${DateTime.now().millisecondsSinceEpoch}.jpg',
+          fileName: fileName,
           length: length,
           openRead: () => file.openRead(),
+          previewPath: file.path,
         ),
       ]);
     } catch (e) {
@@ -229,6 +243,7 @@ class _AttachmentUploadSheetState extends State<AttachmentUploadSheet> {
       final files = await FilePicker.pickFiles();
       final tasks = <_UploadTask>[];
       for (final file in files) {
+        final previewPath = _looksLikeImageName(file.name) ? file.path : null;
         final knownLength = await file.length();
         if (knownLength != null) {
           tasks.add(
@@ -237,6 +252,7 @@ class _AttachmentUploadSheetState extends State<AttachmentUploadSheet> {
               fileName: file.name,
               length: knownLength,
               openRead: () => file.readAsByteStream(),
+              previewPath: previewPath,
             ),
           );
         } else {
@@ -247,6 +263,7 @@ class _AttachmentUploadSheetState extends State<AttachmentUploadSheet> {
               fileName: file.name,
               length: bytes.length,
               openRead: () => Stream<List<int>>.value(bytes),
+              previewPath: previewPath,
             ),
           );
         }
@@ -377,8 +394,11 @@ class _AttachmentUploadSheetState extends State<AttachmentUploadSheet> {
     final media = MediaQuery.of(context);
     final available =
         media.size.height - media.viewInsets.bottom - media.padding.top - 24;
-    final sheetHeight = media.size.height * 0.9 < available
-        ? media.size.height * 0.9
+    final fraction = widget.imageOnly ? 0.62 : 0.9;
+    var targetHeight = media.size.height * fraction;
+    if (widget.imageOnly && targetHeight > 560) targetHeight = 560;
+    final sheetHeight = targetHeight < available
+        ? targetHeight
         : available.clamp(300.0, double.infinity);
     final busy = _uploading || _urlUploading;
     final pending = _pendingCount;
@@ -610,7 +630,7 @@ class _AttachmentUploadSheetState extends State<AttachmentUploadSheet> {
     final groups = controller.groups;
     final policyValue = policies.any((p) => p.name == _selectedPolicy)
         ? _selectedPolicy
-        : null;
+        : '';
     final groupValue =
         _selectedGroup.isEmpty ||
             groups.any((group) => group.name == _selectedGroup)
@@ -618,33 +638,18 @@ class _AttachmentUploadSheetState extends State<AttachmentUploadSheet> {
         : '';
     return Column(
       children: [
-        _SelectorBox(
+        M3EDropdownField<String>(
           label: '存储策略',
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<String>(
-              value: policyValue,
-              isExpanded: true,
-              hint: Text(controller.metadataLoading ? '正在加载存储策略…' : '暂无可用存储策略'),
-              items: [
-                for (final policy in policies)
-                  DropdownMenuItem(
-                    value: policy.name,
-                    child: Text(
-                      policy.displayName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-              ],
-              onChanged: enabled && policies.isNotEmpty
-                  ? (value) {
-                      if (value != null) {
-                        setState(() => _selectedPolicy = value);
-                      }
-                    }
-                  : null,
-            ),
-          ),
+          value: policyValue,
+          compact: true,
+          enabled: enabled && policies.isNotEmpty,
+          hintText: controller.metadataLoading ? '正在加载存储策略…' : '暂无可用存储策略',
+          prefixIcon: const Icon(Icons.storage_rounded, size: 19),
+          options: [
+            for (final policy in policies)
+              M3EDropdownOption(value: policy.name, label: policy.displayName),
+          ],
+          onChanged: (value) => setState(() => _selectedPolicy = value),
         ),
         if (controller.policyError != null && policies.isEmpty) ...[
           const SizedBox(height: 4),
@@ -669,68 +674,21 @@ class _AttachmentUploadSheetState extends State<AttachmentUploadSheet> {
           ),
         ],
         const SizedBox(height: 10),
-        _SelectorBox(
+        M3EDropdownField<String>(
           label: '附件分组',
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<String>(
-              value: groupValue,
-              isExpanded: true,
-              items: [
-                const DropdownMenuItem(value: '', child: Text('未分组')),
-                for (final group in groups)
-                  DropdownMenuItem(
-                    value: group.name,
-                    child: Text(
-                      group.displayName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-              ],
-              onChanged: enabled
-                  ? (value) {
-                      if (value != null) setState(() => _selectedGroup = value);
-                    }
-                  : null,
-            ),
-          ),
+          value: groupValue,
+          compact: true,
+          enabled: enabled,
+          hintText: '选择附件分组',
+          prefixIcon: const Icon(Icons.folder_outlined, size: 19),
+          options: [
+            const M3EDropdownOption(value: '', label: '未分组'),
+            for (final group in groups)
+              M3EDropdownOption(value: group.name, label: group.displayName),
+          ],
+          onChanged: (value) => setState(() => _selectedGroup = value),
         ),
       ],
-    );
-  }
-}
-
-class _SelectorBox extends StatelessWidget {
-  const _SelectorBox({required this.label, required this.child});
-
-  final String label;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 74,
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-          ),
-          Expanded(child: child),
-        ],
-      ),
     );
   }
 }
@@ -801,17 +759,25 @@ class _TaskTile extends StatelessWidget {
     final isUploading = task.state == _TaskState.uploading;
     final isSuccess = task.state == _TaskState.success;
     final isFailed = task.state == _TaskState.failed;
-    final statusColor = isFailed
-        ? colors.error
-        : isSuccess
-        ? colors.primary
-        : colors.onSurfaceVariant;
     final statusText = switch (task.state) {
       _TaskState.pending => '等待上传',
       _TaskState.uploading => '上传中 ${(task.progress * 100).round()}%',
       _TaskState.success => '已上传',
       _TaskState.failed => task.error ?? '上传失败',
     };
+    final statusIcon = isSuccess
+        ? Icons.check_circle_rounded
+        : isFailed
+        ? Icons.error_outline_rounded
+        : isUploading
+        ? Icons.cloud_upload_outlined
+        : Icons.schedule_rounded;
+    final statusColor = isSuccess
+        ? colors.primary
+        : isFailed
+        ? colors.error
+        : colors.onSurfaceVariant;
+    final previewPath = task.previewPath?.trim() ?? '';
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.fromLTRB(11, 9, 4, 9),
@@ -822,22 +788,64 @@ class _TaskTile extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            isSuccess
-                ? Icons.check_circle_rounded
-                : isFailed
-                ? Icons.error_outline_rounded
-                : isUploading
-                ? Icons.cloud_upload_outlined
-                : Icons.schedule_rounded,
-            size: 20,
-            color: isSuccess
-                ? colors.primary
-                : isFailed
-                ? colors.error
-                : colors.onSurfaceVariant,
-          ),
-          const SizedBox(width: 9),
+          if (previewPath.isNotEmpty)
+            Semantics(
+              image: true,
+              label: '${task.fileName} 预览图',
+              child: SizedBox(
+                width: 46,
+                height: 46,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(9),
+                      child: Image.file(
+                        File(previewPath),
+                        width: 46,
+                        height: 46,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => Container(
+                          color: colors.surfaceContainerHigh,
+                          alignment: Alignment.center,
+                          child: Icon(
+                            Icons.image_outlined,
+                            size: 20,
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      right: -4,
+                      bottom: -4,
+                      child: Container(
+                        padding: const EdgeInsets.all(2.5),
+                        decoration: BoxDecoration(
+                          color: colors.surface,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          statusIcon,
+                          size: 14,
+                          color: isSuccess
+                              ? colors.primary
+                              : isFailed
+                              ? colors.error
+                              : colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Icon(statusIcon, size: 20, color: statusColor),
+            ),
+          SizedBox(width: previewPath.isNotEmpty ? 12 : 9),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

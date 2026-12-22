@@ -164,7 +164,7 @@ void main() {
       );
       expect(
         EditorTargetType.singlePage.editorUrl('https://example.com', 'page 1'),
-        'https://example.com/console/singlepages/editor?name=page%201',
+        'https://example.com/console/single-pages/editor?name=page%201',
       );
       expect(
         EditorTargetType.singlePage.previewUrl('https://example.com', 'page-1'),
@@ -172,7 +172,7 @@ void main() {
       );
       expect(
         EditorTargetType.singlePage.editorPathSegment,
-        '/singlepages/editor',
+        '/single-pages/editor',
       );
     });
   });

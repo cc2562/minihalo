@@ -188,7 +188,7 @@ class _TaxonomyScreenState extends State<TaxonomyScreen> {
         return AppEmptyView(
           icon: Icons.folder_outlined,
           title: '还没有分类',
-          message: '创建分类后，可以在文章编辑和筛选中使用分类整理内容。',
+          message: '创建一个分类，让文章像书架一样井井有条。',
           actionLabel: '新建分类',
           onAction: _createCurrent,
         );
@@ -235,7 +235,7 @@ class _TaxonomyScreenState extends State<TaxonomyScreen> {
       return AppEmptyView(
         icon: Icons.sell_outlined,
         title: '还没有标签',
-        message: '创建带颜色的标签，为文章添加更细粒度的主题标记。',
+        message: '给灵感贴上几个颜色标签，让它们更容易被再次发现。',
         actionLabel: '新建标签',
         onAction: _createCurrent,
       );

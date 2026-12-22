@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../controllers/post_list_controller.dart';
@@ -6,6 +7,7 @@ import '../../models/halo_post.dart';
 import '../../models/halo_session.dart';
 import '../../widgets/app_feedback.dart';
 import '../../widgets/m3e_app_fab.dart';
+import '../../widgets/m3e_dropdown_field.dart';
 import '../../widgets/m3e_filter_group.dart';
 import '../../widgets/segmented_list.dart';
 import '../../widgets/state_views.dart';
@@ -316,38 +318,26 @@ class _PostListScreenState extends State<PostListScreen> {
                       ),
                       if (widget.onOpenSinglePages != null ||
                           widget.onOpenTaxonomy != null)
-                        PopupMenuButton<String>(
+                        M3EIconMenuButton(
                           tooltip: '更多管理',
-                          icon: const Icon(Icons.more_vert_rounded),
-                          onSelected: (value) {
-                            if (value == 'singlepages') {
-                              widget.onOpenSinglePages?.call();
-                            } else if (value == 'taxonomy') {
-                              widget.onOpenTaxonomy?.call();
-                            }
-                          },
-                          itemBuilder: (context) => [
+                          children: [
                             if (widget.onOpenSinglePages != null)
-                              const PopupMenuItem(
-                                value: 'singlepages',
-                                child: Row(
-                                  children: [
-                                    Icon(Icons.pages_outlined, size: 19),
-                                    SizedBox(width: 10),
-                                    Text('单页面管理'),
-                                  ],
+                              M3EMenuEntry(
+                                label: '单页面管理',
+                                leading: const Icon(
+                                  Icons.pages_outlined,
+                                  size: 20,
                                 ),
+                                onPressed: widget.onOpenSinglePages!,
                               ),
                             if (widget.onOpenTaxonomy != null)
-                              const PopupMenuItem(
-                                value: 'taxonomy',
-                                child: Row(
-                                  children: [
-                                    Icon(Icons.sell_outlined, size: 19),
-                                    SizedBox(width: 10),
-                                    Text('分类与标签'),
-                                  ],
+                              M3EMenuEntry(
+                                label: '分类与标签',
+                                leading: const Icon(
+                                  Icons.sell_outlined,
+                                  size: 20,
                                 ),
+                                onPressed: widget.onOpenTaxonomy!,
                               ),
                           ],
                         ),
@@ -487,7 +477,7 @@ class _PostListScreenState extends State<PostListScreen> {
                     : AppEmptyView(
                         icon: Icons.article_outlined,
                         title: '还没有文章',
-                        message: '从一篇草稿开始，记录你的想法。',
+                        message: '把此刻的灵感写下来吧，一篇草稿就是好的开始。',
                         actionLabel: '写新文章',
                         onAction: widget.onCreatePost,
                       ),

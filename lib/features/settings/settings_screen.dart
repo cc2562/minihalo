@@ -10,7 +10,7 @@ import '../../widgets/m3e_filter_group.dart';
 import '../../widgets/segmented_list.dart';
 import '../browser/in_app_browser_screen.dart';
 
-const String kMiniHaloVersion = '0.5.0+5';
+const String kMiniHaloVersion = '0.6.0+6';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key, required this.controller});

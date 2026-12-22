@@ -608,9 +608,12 @@ class _ContextualBubbleBar extends StatelessWidget {
           : Container(
               width: double.infinity,
               decoration: BoxDecoration(
-                color: colors.surfaceContainerHighest,
+                color: colors.surfaceContainerLow,
                 border: Border(
-                  top: BorderSide(color: colors.outlineVariant, width: 0.5),
+                  top: BorderSide(
+                    color: colors.outlineVariant.withValues(alpha: 0.55),
+                    width: 0.5,
+                  ),
                 ),
               ),
               padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
@@ -619,12 +622,12 @@ class _ContextualBubbleBar extends StatelessWidget {
                   if (controller.bubbleMenuContext.isNotEmpty) ...[
                     Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
+                        horizontal: 9,
                         vertical: 4,
                       ),
                       decoration: BoxDecoration(
                         color: colors.secondaryContainer,
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(999),
                       ),
                       child: Text(
                         controller.bubbleMenuContext,
@@ -643,17 +646,33 @@ class _ContextualBubbleBar extends StatelessWidget {
                       physics: const BouncingScrollPhysics(),
                       child: Row(
                         children: [
-                          for (final action in actions)
+                          for (var i = 0; i < actions.length; i++) ...[
+                            if (i > 0 &&
+                                actions[i].danger &&
+                                !actions[i - 1].danger)
+                              Container(
+                                width: 1,
+                                height: 20,
+                                margin: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                ),
+                                color: colors.outlineVariant.withValues(
+                                  alpha: 0.8,
+                                ),
+                              ),
                             Padding(
-                              padding: const EdgeInsets.only(right: 6),
+                              padding: const EdgeInsets.only(right: 2),
                               child: _BubbleChip(
-                                action: action,
+                                action: actions[i],
                                 onTap: () {
                                   HapticFeedback.selectionClick();
-                                  controller.triggerBubbleAction(action.id);
+                                  controller.triggerBubbleAction(
+                                    actions[i].id,
+                                  );
                                 },
                               ),
                             ),
+                          ],
                         ],
                       ),
                     ),
@@ -674,69 +693,60 @@ class _BubbleChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final bg = action.danger
-        ? colors.errorContainer.withValues(alpha: 0.72)
-        : action.active
-        ? colors.primaryContainer
-        : colors.surface;
+    final bg = action.active
+        ? (action.danger ? colors.errorContainer : colors.primaryContainer)
+        : null;
     final fg = action.danger
-        ? colors.onErrorContainer
+        ? (action.active ? colors.onErrorContainer : colors.error)
         : action.active
         ? colors.onPrimaryContainer
-        : colors.onSurface;
-    final borderColor = action.danger
-        ? colors.error.withValues(alpha: 0.35)
-        : action.active
-        ? colors.primary
-        : colors.outlineVariant;
+        : colors.onSurfaceVariant;
     final hasSvg = action.iconSvg.isNotEmpty;
 
     return Tooltip(
       message: action.tooltip.isNotEmpty ? action.tooltip : action.label,
-      child: Material(
-        color: bg,
-        borderRadius: BorderRadius.circular(10),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(10),
-          child: Container(
-            height: 34,
-            constraints: BoxConstraints(minWidth: hasSvg ? 36 : 0),
-            padding: EdgeInsets.symmetric(horizontal: hasSvg ? 8 : 10),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: borderColor, width: 0.7),
-            ),
-            child: hasSvg
-                ? SvgPicture.string(
-                    action.iconSvg,
-                    width: 18,
-                    height: 18,
-                    colorFilter: ColorFilter.mode(fg, BlendMode.srcIn),
-                    placeholderBuilder: (_) => Text(
-                      action.label,
-                      style: TextStyle(fontSize: 11, color: fg),
-                    ),
-                    errorBuilder: (_, _, _) => Text(
-                      action.label,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w500,
-                        color: fg,
-                      ),
-                    ),
-                  )
-                : Text(
-                    action.label,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      color: fg,
-                    ),
+      child: PressableSurface(
+        semanticLabel: action.tooltip.isNotEmpty ? action.tooltip : action.label,
+        onTap: onTap,
+        backgroundColor: bg,
+        pressedBackgroundColor: action.danger
+            ? colors.errorContainer.withValues(alpha: 0.72)
+            : colors.secondaryContainer,
+        padding: EdgeInsets.symmetric(horizontal: hasSvg ? 9 : 11, vertical: 8),
+        borderRadius: BorderRadius.circular(18),
+        child: hasSvg
+            ? SvgPicture.string(
+                action.iconSvg,
+                width: 18,
+                height: 18,
+                colorFilter: ColorFilter.mode(fg, BlendMode.srcIn),
+                placeholderBuilder: (_) => Text(
+                  action.label,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: fg,
                   ),
-          ),
-        ),
+                ),
+                errorBuilder: (_, _, _) => Text(
+                  action.label,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: fg,
+                  ),
+                ),
+              )
+            : Text(
+                action.label,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: action.active || action.danger
+                      ? FontWeight.w700
+                      : FontWeight.w600,
+                  color: fg,
+                ),
+              ),
       ),
     );
   }
@@ -772,8 +782,9 @@ class _ToolbarButton extends StatelessWidget {
             onTap();
           },
           backgroundColor: active
-              ? colors.secondaryContainer
+              ? colors.primaryContainer
               : Colors.transparent,
+          pressedBackgroundColor: colors.primaryContainer,
           padding: const EdgeInsets.all(8),
           borderRadius: BorderRadius.circular(14),
           child: Icon(
@@ -782,7 +793,7 @@ class _ToolbarButton extends StatelessWidget {
             color: !enabled
                 ? colors.onSurface.withValues(alpha: 0.3)
                 : active
-                ? colors.onSecondaryContainer
+                ? colors.onPrimaryContainer
                 : colors.onSurfaceVariant,
           ),
         ),

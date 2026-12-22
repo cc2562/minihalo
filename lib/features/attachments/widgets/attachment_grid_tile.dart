@@ -39,11 +39,13 @@ class AttachmentGridTile extends StatelessWidget {
             ? colors.secondaryContainer.withValues(alpha: 0.72)
             : colors.surfaceContainerLow,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: selected ? colors.primary : Colors.transparent,
-          width: 2,
-        ),
       ),
+      foregroundDecoration: selected
+          ? BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: colors.primary, width: 2),
+            )
+          : null,
       clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -53,12 +55,16 @@ class AttachmentGridTile extends StatelessWidget {
               fit: StackFit.expand,
               children: [
                 if (attachment.isImage && previewUrl != null)
-                  HaloImage(
-                    url: previewUrl,
-                    siteUrl: session.siteUrl,
-                    fit: BoxFit.cover,
-                    borderRadius: BorderRadius.zero,
-                    fallbackIcon: Icons.broken_image_outlined,
+                  Positioned.fill(
+                    child: HaloImage(
+                      url: previewUrl,
+                      siteUrl: session.siteUrl,
+                      width: double.infinity,
+                      height: double.infinity,
+                      fit: BoxFit.cover,
+                      borderRadius: BorderRadius.zero,
+                      fallbackIcon: Icons.broken_image_outlined,
+                    ),
                   )
                 else
                   Container(
@@ -112,12 +118,16 @@ class AttachmentGridTile extends StatelessWidget {
                   top: 6,
                   child: Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 2.5,
+                      horizontal: 7,
+                      vertical: 3,
                     ),
                     decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.58),
-                      borderRadius: BorderRadius.circular(6),
+                      color: Colors.black.withValues(alpha: 0.68),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.16),
+                        width: 0.8,
+                      ),
                     ),
                     child: Text(
                       attachment.extension,
@@ -126,6 +136,7 @@ class AttachmentGridTile extends StatelessWidget {
                       style: const TextStyle(
                         fontSize: 9.5,
                         fontWeight: FontWeight.w700,
+                        letterSpacing: 0.35,
                         color: Colors.white,
                       ),
                     ),

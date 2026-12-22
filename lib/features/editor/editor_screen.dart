@@ -16,6 +16,7 @@ import '../../services/halo_api.dart';
 import '../../services/local_draft_service.dart';
 import '../../services/settings_storage_service.dart';
 import '../../widgets/app_feedback.dart';
+import '../../widgets/m3e_dropdown_field.dart';
 import '../../widgets/segmented_list.dart';
 import '../../widgets/state_views.dart';
 import '../browser/in_app_browser_screen.dart';
@@ -568,51 +569,51 @@ class _EditorScreenState extends State<EditorScreen>
                     onPressed: bridge.isReady ? _saveDraft : null,
                     icon: const Icon(Icons.cloud_upload_outlined),
                   ),
-                PopupMenuButton<_EditorMenu>(
+                M3EIconMenuButton(
                   tooltip: '更多',
-                  icon: const Icon(Icons.more_vert_rounded),
-                  onSelected: _handleMenu,
-                  itemBuilder: (context) => [
-                    PopupMenuItem(
-                      value: _EditorMenu.publish,
+                  children: [
+                    M3EMenuEntry(
+                      label: post.published
+                          ? '更新发布'
+                          : _target.publishActionLabel,
+                      leading: const Icon(Icons.publish_rounded, size: 20),
                       enabled: bridge.isReady && !_controller.isBusy,
-                      child: _MenuRow(
-                        icon: Icons.publish_rounded,
-                        label: post.published
-                            ? '更新发布'
-                            : _target.publishActionLabel,
-                      ),
+                      onPressed: () =>
+                          unawaited(_handleMenu(_EditorMenu.publish)),
                     ),
-                    PopupMenuItem(
-                      value: _EditorMenu.preview,
+                    M3EMenuEntry(
+                      label: _target.previewActionLabel,
+                      leading: const Icon(Icons.open_in_new_rounded, size: 20),
                       enabled: bridge.isReady && !_controller.isBusy,
-                      child: _MenuRow(
-                        icon: Icons.open_in_new_rounded,
-                        label: _target.previewActionLabel,
-                      ),
+                      onPressed: () =>
+                          unawaited(_handleMenu(_EditorMenu.preview)),
                     ),
-                    PopupMenuItem(
-                      value: _EditorMenu.toggleStripped,
-                      child: _MenuRow(
-                        icon: bridge.isStripped
+                    M3EMenuEntry(
+                      label: bridge.isStripped ? '切换原样网页' : '切换去壳模式',
+                      leading: Icon(
+                        bridge.isStripped
                             ? Icons.web_rounded
                             : Icons.smartphone_rounded,
-                        label: bridge.isStripped ? '切换原样网页' : '切换去壳模式',
+                        size: 20,
                       ),
+                      onPressed: () =>
+                          unawaited(_handleMenu(_EditorMenu.toggleStripped)),
                     ),
-                    const PopupMenuItem(
-                      value: _EditorMenu.reprobe,
-                      child: _MenuRow(
-                        icon: Icons.refresh_rounded,
-                        label: '重新探测编辑器',
+                    M3EMenuEntry(
+                      label: '重新探测编辑器',
+                      leading: const Icon(Icons.refresh_rounded, size: 20),
+                      onPressed: () =>
+                          unawaited(_handleMenu(_EditorMenu.reprobe)),
+                    ),
+                    const M3EMenuDivider(),
+                    M3EMenuEntry(
+                      label: '开发者诊断',
+                      leading: const Icon(
+                        Icons.bug_report_outlined,
+                        size: 20,
                       ),
-                    ),
-                    const PopupMenuDivider(),
-                    const PopupMenuItem(
-                      value: _EditorMenu.diagnostics,
-                      child: _MenuRow(
-                        icon: Icons.bug_report_outlined,
-                        label: '开发者诊断',
+                      onPressed: () => unawaited(
+                        _handleMenu(_EditorMenu.diagnostics),
                       ),
                     ),
                   ],
@@ -755,20 +756,6 @@ class _EditorScreenState extends State<EditorScreen>
             ),
           ),
       ],
-    );
-  }
-}
-
-class _MenuRow extends StatelessWidget {
-  const _MenuRow({required this.icon, required this.label});
-
-  final IconData icon;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [Icon(icon, size: 19), const SizedBox(width: 10), Text(label)],
     );
   }
 }

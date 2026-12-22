@@ -163,7 +163,7 @@ class _AttachmentGroupSheetState extends State<AttachmentGroupSheet> {
                     ? const AppEmptyView(
                         icon: Icons.folder_open_rounded,
                         title: '还没有附件分组',
-                        message: '创建分组后，可以按用途整理文章插图、封面和文件。',
+                        message: '建一个分组，把文章插图、封面和文件各归其位吧。',
                       )
                     : SingleChildScrollView(
                         padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),

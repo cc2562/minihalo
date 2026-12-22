@@ -10,7 +10,7 @@ enum EditorTargetType {
     label: '单页面',
     singularLabel: '页面',
     segment: 'singlepages',
-    editorSegment: 'singlepages',
+    editorSegment: 'single-pages',
     previewSegment: 'singlepages',
   );
 

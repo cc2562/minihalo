@@ -152,6 +152,20 @@ class _PostFilterSheetState extends State<PostFilterSheet> {
                             child: AppLinearLoader(),
                           ),
                         const SizedBox(height: 22),
+                        const _FilterLabel(title: '排序方式'),
+                        const SizedBox(height: 9),
+                        M3EFilterGroup(
+                          selectedIndex: PostSort.values.indexOf(_sort),
+                          semanticLabel: '排序方式',
+                          options: [
+                            for (final sort in PostSort.values)
+                              M3EFilterOption(
+                                label: sort.label,
+                                onTap: () => setState(() => _sort = sort),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 22),
                         const _FilterLabel(
                           title: '标签',
                           hint: '选择多个标签时，只显示同时包含这些标签的文章',
@@ -195,20 +209,6 @@ class _PostFilterSheetState extends State<PostFilterSheet> {
                                 ),
                             ],
                           ),
-                        const SizedBox(height: 22),
-                        const _FilterLabel(title: '排序方式'),
-                        const SizedBox(height: 9),
-                        M3EFilterGroup(
-                          selectedIndex: PostSort.values.indexOf(_sort),
-                          semanticLabel: '排序方式',
-                          options: [
-                            for (final sort in PostSort.values)
-                              M3EFilterOption(
-                                label: sort.label,
-                                onTap: () => setState(() => _sort = sort),
-                              ),
-                          ],
-                        ),
                         if (_categoryName != null || _tagNames.isNotEmpty)
                           Padding(
                             padding: const EdgeInsets.only(top: 14),

@@ -72,7 +72,7 @@
 
 | 维度 | 文章（Post） | 单页面（SinglePage） |
 | :--- | :--- | :--- |
-| 编辑器 WebView URL | `/console/posts/editor?name={name}` | `/console/singlepages/editor?name={name}` |
+| 编辑器 WebView URL | `/console/posts/editor?name={name}` | `/console/single-pages/editor?name={name}` |
 | 站内预览 URL | `/preview/posts/{name}` | `/preview/singlepages/{name}` |
 | 读取快照 | `GET .../posts/{name}/head-content` | `GET .../singlepages/{name}/head-content` |
 | 保存草稿 | `PUT .../posts/{name}/content` | `PUT .../singlepages/{name}/content` |

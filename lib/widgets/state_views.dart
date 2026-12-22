@@ -125,15 +125,25 @@ class AppErrorView extends StatelessWidget {
     final content = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(
-          Icons.cloud_off_rounded,
-          size: compact ? 36 : 52,
-          color: colors.error,
+        M3EShapeContainer(
+          kind: M3EShapeKind.sunny,
+          width: compact ? 62 : 84,
+          height: compact ? 62 : 84,
+          color: colors.errorContainer,
+          child: Center(
+            child: Icon(
+              Icons.cloud_off_rounded,
+              size: compact ? 26 : 34,
+              color: colors.onErrorContainer,
+            ),
+          ),
         ),
         SizedBox(height: compact ? 8 : 14),
         Text(
           title,
-          style: Theme.of(context).textTheme.titleMedium,
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
           textAlign: TextAlign.center,
         ),
         const SizedBox(height: 6),
@@ -184,6 +194,9 @@ class AppEmptyView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final shapeKind = icon == Icons.search_off_rounded
+        ? M3EShapeKind.sunny
+        : M3EShapeKind.cookie9Sided;
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(28),
@@ -192,11 +205,21 @@ class AppEmptyView extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 52, color: colors.onSurfaceVariant),
-              const SizedBox(height: 14),
+              M3EShapeContainer(
+                kind: shapeKind,
+                width: 86,
+                height: 86,
+                color: colors.primaryContainer,
+                child: Center(
+                  child: Icon(icon, size: 34, color: colors.onPrimaryContainer),
+                ),
+              ),
+              const SizedBox(height: 16),
               Text(
                 title,
-                style: Theme.of(context).textTheme.titleMedium,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 6),

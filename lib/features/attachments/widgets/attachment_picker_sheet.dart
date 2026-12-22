@@ -304,7 +304,7 @@ class _AttachmentPickerSheetState extends State<AttachmentPickerSheet> {
         title: '没有可选择的附件',
         message: _controller.query.enabledFilterCount > 0 || _controller.query.keyword.isNotEmpty
             ? '没有符合当前搜索或筛选条件的附件。'
-            : '附件库还是空的，先在“附件”Tab 上传图片吧。',
+            : '附件库还在等你放点素材进来，先在“附件”Tab 上传图片吧。',
       );
     }
     return GridView.builder(

@@ -381,7 +381,7 @@ class _SinglePageListScreenState extends State<SinglePageListScreen> {
                     : AppEmptyView(
                         icon: Icons.pages_outlined,
                         title: '还没有单页面',
-                        message: '创建关于、友链等独立页面，独立展示在站点中。',
+                        message: '创建一个“关于”或“友链”页面吧，让访客更了解你。',
                         actionLabel: '新建页面',
                         onAction: widget.onCreatePage,
                       ),
