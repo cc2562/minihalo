@@ -586,6 +586,12 @@ void main() {
     expect(find.text('从相册'), findsOneWidget);
     expect(find.text('拍照上传'), findsOneWidget);
     expect(find.text('选择文件'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('从 URL 转存'),
+      160,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pump(const Duration(milliseconds: 200));
     expect(find.text('从 URL 转存'), findsOneWidget);
     await tester.tap(find.text('关闭'));
     await tester.pump();
@@ -703,7 +709,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
 
     expect(tester.takeException(), isNull);
-    expect(find.text('MiniHalo'), findsOneWidget);
+    expect(find.text('miniHalo'), findsOneWidget);
     expect(find.text('连接到站点'), findsOneWidget);
     expect(find.text('登录已过期，请重新登录'), findsOneWidget);
     expect(find.textContaining('PAT'), findsNothing);

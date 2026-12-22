@@ -362,7 +362,9 @@ class _EditorScreenState extends State<EditorScreen>
     if (result?['ok'] != true) {
       showAppSnack(
         context,
-        '未找到 Halo ${_target.settingsTooltip}按钮，可在“更多”中切换原样网页或打开编辑器诊断。',
+        widget.preferences.developerDiagnostics
+            ? '未找到 Halo ${_target.settingsTooltip}按钮，可在“更多”中切换原样网页或打开编辑器诊断。'
+            : '未找到 Halo ${_target.settingsTooltip}按钮，可在“更多”中切换原样网页。',
         isError: true,
       );
     }
@@ -623,17 +625,19 @@ class _EditorScreenState extends State<EditorScreen>
                       onPressed: () =>
                           unawaited(_handleMenu(_EditorMenu.reprobe)),
                     ),
-                    const M3EMenuDivider(),
-                    M3EMenuEntry(
-                      label: '开发者诊断',
-                      leading: const Icon(
-                        Icons.bug_report_outlined,
-                        size: 20,
+                    if (widget.preferences.developerDiagnostics) ...[
+                      const M3EMenuDivider(),
+                      M3EMenuEntry(
+                        label: '开发者诊断',
+                        leading: const Icon(
+                          Icons.bug_report_outlined,
+                          size: 20,
+                        ),
+                        onPressed: () => unawaited(
+                          _handleMenu(_EditorMenu.diagnostics),
+                        ),
                       ),
-                      onPressed: () => unawaited(
-                        _handleMenu(_EditorMenu.diagnostics),
-                      ),
-                    ),
+                    ],
                   ],
                 ),
                 const SizedBox(width: 2),

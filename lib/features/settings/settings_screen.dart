@@ -13,7 +13,7 @@ import '../../widgets/segmented_list.dart';
 import '../browser/in_app_browser_screen.dart';
 import '../sites/site_switcher_sheet.dart';
 
-const String kMiniHaloVersion = '0.8.0+8';
+const String kMiniHaloVersion = '0.9.0+9';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key, required this.controller});
@@ -223,37 +223,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                       );
                     default:
-                      return Padding(
-                        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.bug_report_outlined, size: 21),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text(
-                                    '开发者诊断',
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    '编辑器「更多」菜单中始终保留诊断入口',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: Theme.of(
-                                        context,
-                                      ).colorScheme.onSurfaceVariant,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
+                      return SwitchListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                        ),
+                        secondary: const Icon(Icons.bug_report_outlined),
+                        title: const Text('开发者诊断'),
+                        subtitle: const Text('开启后在编辑器「更多」菜单中显示诊断入口'),
+                        value: prefs.developerDiagnostics,
+                        onChanged: (value) => _updatePreferences(
+                          prefs.copyWith(developerDiagnostics: value),
                         ),
                       );
                   }
@@ -377,7 +356,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 const Text(
-                                  'MiniHalo',
+                                  'miniHalo',
                                   style: TextStyle(
                                     fontSize: 15,
                                     fontWeight: FontWeight.w700,

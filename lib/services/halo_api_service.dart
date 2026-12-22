@@ -173,8 +173,12 @@ class HaloApiService implements HaloApi {
           }
         }
       }
+      final username = jsonString(metadata['name']);
+      if (username == null || username.toLowerCase() == 'anonymoususer') {
+        throw const HaloApiException('登录已过期，请重新登录', statusCode: 401);
+      }
       return config.copyWith(
-        username: jsonString(metadata['name']),
+        username: username,
         displayName: jsonString(spec['displayName']),
         avatar: jsonString(spec['avatar']),
         roles: roles.toList(growable: false),

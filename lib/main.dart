@@ -103,7 +103,7 @@ class _MiniHaloAppState extends State<MiniHaloApp> {
         final colorPrefs = controller.colorPreferences;
         final preset = resolveMiniHaloPreset(colorPrefs.seedColorKey);
         return M3EMaterialApp(
-          title: 'MiniHalo',
+          title: 'miniHalo',
           debugShowCheckedModeBanner: false,
           navigatorKey: _navigatorKey,
           data: buildMiniHaloThemeData(seedColor: preset.seedColor),

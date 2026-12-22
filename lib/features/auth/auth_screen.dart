@@ -108,7 +108,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 ),
                 const SizedBox(height: 24),
                 Text(
-                  'MiniHalo',
+                  'miniHalo',
                   style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                     fontWeight: FontWeight.w800,
                     letterSpacing: -0.5,
@@ -199,15 +199,6 @@ class _AuthScreenState extends State<AuthScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 18),
-                Text(
-                  '适用于 Halo 2.x · 需要启用 Console 控制台',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: colors.onSurfaceVariant,
-                    fontSize: 12,
-                  ),
-                ),
               ],
             ),
           ),
@@ -272,7 +263,7 @@ class _HaloWebLoginPageState extends State<HaloWebLoginPage> {
   bool _verifyQueued = false;
   bool _completed = false;
   String? _loadError;
-  String _hint = '请在下方完成 Halo 登录，成功后会自动返回应用。';
+  String _hint = '请在上方完成 Halo 登录，成功后会自动返回应用。';
 
   Future<void> _verify({bool manual = false}) async {
     if (_completed) return;
@@ -297,7 +288,11 @@ class _HaloWebLoginPageState extends State<HaloWebLoginPage> {
       Navigator.of(context).pop(session);
     } catch (e) {
       if (manual && mounted) {
-        setState(() => _hint = '尚未完成登录：${e.toString()}');
+        if (e is HaloApiException && e.statusCode == 401) {
+          setState(() => _hint = '尚未检测到有效登录，请先在页面中完成账号登录。');
+        } else {
+          setState(() => _hint = '尚未完成登录：${e.toString()}');
+        }
       }
     } finally {
       _verifying = false;

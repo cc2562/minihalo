@@ -394,9 +394,10 @@ class _AttachmentUploadSheetState extends State<AttachmentUploadSheet> {
     final media = MediaQuery.of(context);
     final available =
         media.size.height - media.viewInsets.bottom - media.padding.top - 24;
-    final fraction = widget.imageOnly ? 0.62 : 0.9;
-    var targetHeight = media.size.height * fraction;
-    if (widget.imageOnly && targetHeight > 560) targetHeight = 560;
+    // Keep the attachment upload sheet at the same compact height as the
+    // editor's upload-and-insert sheet instead of nearly full screen.
+    var targetHeight = media.size.height * 0.62;
+    if (targetHeight > 560) targetHeight = 560;
     final sheetHeight = targetHeight < available
         ? targetHeight
         : available.clamp(300.0, double.infinity);
